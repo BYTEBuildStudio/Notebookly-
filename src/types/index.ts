@@ -14,11 +14,15 @@ export interface UserProfile {
   name: string;
   email: string;
   avatarUrl?: string;
+  school?: string;
   schoolName?: string;
   subjectSpecialization?: string;
+  subjects?: string[];
+  academicYear?: string;
+  domain?: string;
   createdAt: string;
   updatedAt: string;
-  preferences: UserPreferences;
+  preferences?: UserPreferences;
 }
 
 export interface ClassItem {

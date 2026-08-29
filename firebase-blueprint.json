@@ -1,0 +1,101 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Teacher profile and settings",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "school": { "type": "string", "maxLength": 160 },
+        "subjects": { "type": "array", "description": "Subjects taught by teacher" },
+        "academicYear": { "type": "string", "maxLength": 30 },
+        "domain": { "type": "string", "maxLength": 120, "description": "Domain name" },
+        "createdAt": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "maxLength": 60 }
+      },
+      "required": ["id", "email", "name"]
+    },
+    "ClassItem": {
+      "title": "ClassItem",
+      "description": "School classroom entity managed by teacher",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "section": { "type": "string", "maxLength": 30 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "academicYear": { "type": "string", "maxLength": 30 },
+        "description": { "type": "string", "maxLength": 300 },
+        "color": { "type": "string", "maxLength": 40 },
+        "studentCount": { "type": "number" },
+        "completionRate": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "maxLength": 60 }
+      },
+      "required": ["id", "userId", "name", "subject", "academicYear"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Student in a class",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "rollNumber": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "lastCheckingStatus": { "type": "string", "enum": ["COMPLETE", "INCOMPLETE", "NOT_SUBMITTED", "ABSENT"] },
+        "lastCheckedDate": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "maxLength": 60 }
+      },
+      "required": ["id", "userId", "classId", "name", "rollNumber"]
+    },
+    "CheckingSession": {
+      "title": "CheckingSession",
+      "description": "Notebook checking session record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 100 },
+        "subject": { "type": "string", "maxLength": 100 },
+        "date": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "maxLength": 150 },
+        "totalStudents": { "type": "number" },
+        "completeCount": { "type": "number" },
+        "incompleteCount": { "type": "number" },
+        "notSubmittedCount": { "type": "number" },
+        "absentCount": { "type": "number" },
+        "percentage": { "type": "number" },
+        "records": { "type": "array", "description": "Individual student checking marks" },
+        "createdAt": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "maxLength": 60 }
+      },
+      "required": ["id", "userId", "classId", "className", "date", "records"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "entities/UserProfile" },
+      "description": "Teacher private profile and settings"
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "entities/ClassItem" },
+      "description": "Classroom documents managed by teachers"
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "entities/Student" },
+      "description": "Student roster entries"
+    },
+    "/checkingSessions/{sessionId}": {
+      "schema": { "$ref": "entities/CheckingSession" },
+      "description": "Historical notebook checking sessions"
+    }
+  }
+}
