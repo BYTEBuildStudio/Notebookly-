@@ -1,0 +1,269 @@
+import React, { useState, useEffect } from 'react';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
+} from 'recharts';
+import {
+  BarChart3,
+  TrendingUp,
+  Download,
+  Calendar,
+  AlertTriangle,
+  Award,
+  BookOpen,
+} from 'lucide-react';
+import { TopBar } from '../components/layout/TopBar';
+import { Card } from '../components/common/Card';
+import { Button } from '../components/common/Button';
+import { DonutChart } from '../components/common/DonutChart';
+import { Skeleton } from '../components/common/Skeleton';
+import { ErrorState } from '../components/common/ErrorState';
+import { Badge } from '../components/common/Badge';
+import { api } from '../services/api';
+import { useToast } from '../contexts/ToastContext';
+
+export const Reports: React.FC = () => {
+  const { showToast } = useToast();
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [selectedRange, setSelectedRange] = useState<'week' | 'month' | 'term'>('month');
+
+  const fetchReports = async () => {
+    setLoading(true);
+    setError(false);
+    try {
+      const res = await api.getReports();
+      setData(res);
+    } catch (err) {
+      console.error('Failed to load reports', err);
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchReports();
+  }, []);
+
+  const handleExport = () => {
+    if (!data) return;
+    let csv = 'Class,Complete Percentage,Total Checks\n';
+    data.classPerformance.forEach((c: any) => {
+      csv += `"${c.className}",${c.percentage}%,${c.totalChecks}\n`;
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', 'Notebookly_Performance_Report.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast('Analytics report exported!', 'success');
+  };
+
+  return (
+    <div className="flex-1 flex flex-col pb-16">
+      <TopBar
+        title="Reports & Analytics"
+        rightAction={
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleExport}
+            leftIcon={<Download className="w-4 h-4" />}
+          >
+            Export CSV
+          </Button>
+        }
+      />
+
+      <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto w-full space-y-6">
+        {loading && !data ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[1, 2, 3, 4].map((i) => (
+                <Skeleton key={i} className="h-24 w-full rounded-2xl" />
+              ))}
+            </div>
+            <Skeleton className="h-80 w-full rounded-2xl" />
+          </div>
+        ) : error || !data ? (
+          <ErrorState onRetry={fetchReports} />
+        ) : (
+          <>
+            {/* Top 4 Key Metric Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <Card padding="sm" className="flex flex-col justify-between">
+                <p className="text-[11px] font-semibold text-slate-500">Overall Rate</p>
+                <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1">
+                  {data.overallRate || 82}%
+                </p>
+                <span className="text-[10px] text-emerald-600 font-semibold mt-1">
+                  ↑ +4% vs last month
+                </span>
+              </Card>
+
+              <Card padding="sm" className="flex flex-col justify-between">
+                <p className="text-[11px] font-semibold text-slate-500">Total Checks</p>
+                <p className="text-2xl font-black text-slate-900 dark:text-slate-100 mt-1">
+                  {data.totalChecksCount || 148}
+                </p>
+                <span className="text-[10px] text-slate-400 mt-1">Across all classes</span>
+              </Card>
+
+              <Card padding="sm" className="flex flex-col justify-between">
+                <p className="text-[11px] font-semibold text-emerald-600">Top Class</p>
+                <p className="text-sm font-black text-slate-900 dark:text-slate-100 truncate mt-1">
+                  {data.topClass || 'Class 10-C (87%)'}
+                </p>
+                <span className="text-[10px] text-emerald-600 font-semibold mt-1">Highest consistency</span>
+              </Card>
+
+              <Card padding="sm" className="flex flex-col justify-between">
+                <p className="text-[11px] font-semibold text-amber-600">Needs Followup</p>
+                <p className="text-sm font-black text-slate-900 dark:text-slate-100 truncate mt-1">
+                  {data.needsFollowup || 'Class 7-A (40%)'}
+                </p>
+                <span className="text-[10px] text-amber-600 font-semibold mt-1">12 incomplete books</span>
+              </Card>
+            </div>
+
+            {/* Performance Comparison Bar Chart */}
+            <Card padding="lg">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    Class Performance Comparison
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Percentage of complete vs incomplete notebook submissions
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                  {(['week', 'month', 'term'] as const).map((range) => (
+                    <button
+                      key={range}
+                      onClick={() => setSelectedRange(range)}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-colors cursor-pointer ${
+                        selectedRange === range
+                          ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      {range}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="h-64 sm:h-72 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={data.classPerformance || []}
+                    margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.2} />
+                    <XAxis
+                      dataKey="className"
+                      tick={{ fontSize: 11, fill: '#64748b' }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      tick={{ fontSize: 11, fill: '#64748b' }}
+                      axisLine={false}
+                      tickLine={false}
+                      domain={[0, 100]}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0f172a',
+                        border: 'none',
+                        borderRadius: '12px',
+                        color: '#f8fafc',
+                        fontSize: '12px',
+                      }}
+                      formatter={(val: any) => [`${val}%`, 'Completion']}
+                    />
+                    <Bar
+                      dataKey="percentage"
+                      fill="#2563eb"
+                      radius={[6, 6, 0, 0]}
+                      maxBarSize={48}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </Card>
+
+            {/* Donut and At-Risk breakdown */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Overall Donut */}
+              <Card padding="lg" className="flex flex-col items-center justify-center text-center">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-6">
+                  Aggregate Submission Status
+                </h3>
+                <DonutChart
+                  total={256}
+                  centerLabel="82%"
+                  centerSublabel="Complete Rate"
+                  size={190}
+                  strokeWidth={24}
+                  segments={[
+                    { label: 'Complete', value: 210, color: '#16a34a' },
+                    { label: 'Incomplete', value: 30, color: '#f97316' },
+                    { label: 'Not Submitted', value: 10, color: '#ef4444' },
+                    { label: 'Absent', value: 6, color: '#64748b' },
+                  ]}
+                />
+              </Card>
+
+              {/* Attention List */}
+              <Card padding="lg" className="flex flex-col justify-between">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
+                    Students Requiring Attention
+                  </h3>
+                  <div className="space-y-2">
+                    {[
+                      { name: 'Kavya Rao', roll: '12', class: 'Class 9-A', status: 'INCOMPLETE', reason: 'Diagrams pending' },
+                      { name: 'Sameer Joshi', roll: '22', class: 'Class 8-B', status: 'NOT_SUBMITTED', reason: 'Missing 2 checks' },
+                      { name: 'Ananya Verma', roll: '04', class: 'Class 7-A', status: 'INCOMPLETE', reason: 'Incomplete Index' },
+                    ].map((st, i) => (
+                      <div
+                        key={i}
+                        className="p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs"
+                      >
+                        <div>
+                          <p className="font-bold text-slate-900 dark:text-slate-100">{st.name}</p>
+                          <p className="text-[11px] text-slate-400">
+                            #{st.roll} • {st.class} ({st.reason})
+                          </p>
+                        </div>
+                        <Badge status={st.status as any} size="sm" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-400 mt-4 text-center">
+                  Tip: Send quick reminders or export reports for parent-teacher reviews.
+                </p>
+              </Card>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};

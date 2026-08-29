@@ -1,0 +1,11 @@
+{
+  "name": "Notebookly",
+  "description": "Your teaching, organized beautifully. Classroom management and student checking application for teachers.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
+
