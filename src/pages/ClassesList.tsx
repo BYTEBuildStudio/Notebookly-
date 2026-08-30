@@ -38,7 +38,7 @@ export const ClassesList: React.FC = () => {
 
   useEffect(() => {
     fetchClasses();
-  }, []);
+  }, [user?.id]);
 
   const filteredClasses = classes.filter((c) => {
     const matchesSearch =

@@ -45,7 +45,7 @@ export const StudentsList: React.FC = () => {
 
   useEffect(() => {
     fetchData();
-  }, [selectedClassId]);
+  }, [selectedClassId, user?.id]);
 
   const handleClassFilterChange = (classId: string) => {
     setSelectedClassId(classId);

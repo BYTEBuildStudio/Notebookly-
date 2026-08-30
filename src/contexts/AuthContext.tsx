@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import {
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
@@ -36,12 +38,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Check for redirect result on app launch (e.g. mobile browsers / PWA)
+  useEffect(() => {
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          console.info('Redirect sign-in completed for:', result.user.email);
+        }
+      })
+      .catch((err) => {
+        console.warn('Redirect sign-in notice:', err);
+      });
+  }, []);
+
   // Monitor Firebase Auth state
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       setFirebaseUser(fbUser);
       if (fbUser) {
-        const userId = fbUser.uid.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const userId = fbUser.uid;
         setToken(userId);
 
         try {
@@ -66,7 +81,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             await firebaseSync.saveUserProfile(initialProfile);
             setUser(initialProfile);
 
-            // Seed starter classroom for instant testing
+            // Seed starter classroom for instant testing if new account
             await firebaseSync.seedStarterDataForNewTeacher(userId, initialProfile.name);
           }
         } catch (err) {
@@ -97,7 +112,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signUp = async (name: string, email: string, password: string) => {
     const cred = await createUserWithEmailAndPassword(auth, email, password);
-    const userId = cred.user.uid.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const userId = cred.user.uid;
     const newProfile: UserProfile = {
       id: userId,
       name,
@@ -117,7 +132,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signInWithGoogle = async () => {
-    await signInWithPopup(auth, googleProvider);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (popupErr: any) {
+      console.warn('signInWithPopup notice:', popupErr);
+      const isPopupBlocked =
+        popupErr.code === 'auth/popup-blocked' ||
+        popupErr.code === 'auth/cancelled-popup-request' ||
+        popupErr.code === 'auth/operation-not-supported-in-this-environment' ||
+        popupErr.message?.includes('popup');
+
+      if (isPopupBlocked) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          console.error('signInWithRedirect failed as well:', redirectErr);
+          throw popupErr;
+        }
+      }
+      throw popupErr;
+    }
   };
 
   const signOut = async () => {

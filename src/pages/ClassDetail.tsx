@@ -68,7 +68,7 @@ export const ClassDetail: React.FC = () => {
 
   useEffect(() => {
     fetchDetails();
-  }, [id]);
+  }, [id, user?.id]);
 
   const handleDeleteClass = async () => {
     if (!id) return;

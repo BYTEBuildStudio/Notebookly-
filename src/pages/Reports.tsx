@@ -53,7 +53,7 @@ export const Reports: React.FC = () => {
 
   useEffect(() => {
     fetchReports();
-  }, []);
+  }, [user?.id]);
 
   const handleExport = () => {
     if (!data) return;

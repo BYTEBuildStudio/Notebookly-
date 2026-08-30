@@ -59,7 +59,7 @@ export const StudentProfile: React.FC = () => {
 
   useEffect(() => {
     fetchProfile();
-  }, [id]);
+  }, [id, user?.id]);
 
   const handleDelete = async () => {
     if (!id) return;

@@ -67,7 +67,7 @@ export const History: React.FC = () => {
 
   useEffect(() => {
     fetchData();
-  }, [selectedClassId]);
+  }, [selectedClassId, user?.id]);
 
   const filteredSessions = sessions.filter((s) => {
     const matchesSearch =

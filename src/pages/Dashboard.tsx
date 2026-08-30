@@ -46,7 +46,7 @@ export const Dashboard: React.FC = () => {
 
   useEffect(() => {
     fetchDashboardData();
-  }, []);
+  }, [user?.id]);
 
   return (
     <div className="flex-1 flex flex-col pb-10">

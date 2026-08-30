@@ -25,6 +25,9 @@ export const db = activeFirebaseConfig.firestoreDatabaseId && activeFirebaseConf
   : getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({
+  prompt: 'select_account',
+});
 
 // Error handling required by Firebase integration skill
 export enum OperationType {
