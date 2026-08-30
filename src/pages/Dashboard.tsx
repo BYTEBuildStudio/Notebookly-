@@ -20,7 +20,7 @@ import { Button } from '../components/common/Button';
 import { Skeleton } from '../components/common/Skeleton';
 import { ErrorState } from '../components/common/ErrorState';
 import { DashboardStats } from '../types';
-import { api } from '../services/api';
+import { firebaseSync } from '../services/firebaseSync';
 import { useAuth } from '../contexts/AuthContext';
 
 export const Dashboard: React.FC = () => {
@@ -34,7 +34,7 @@ export const Dashboard: React.FC = () => {
     setLoading(true);
     setError(false);
     try {
-      const data = await api.getDashboard();
+      const data = await firebaseSync.getDashboard(user?.id);
       setStats(data);
     } catch (err) {
       console.error('Failed to fetch dashboard stats:', err);
@@ -86,7 +86,7 @@ export const Dashboard: React.FC = () => {
                     Classes
                   </p>
                   <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
-                    {stats?.classesCount ?? 12}
+                    {stats?.totalClasses ?? stats?.classesCount ?? 0}
                   </p>
                 </div>
               </Card>
@@ -106,7 +106,7 @@ export const Dashboard: React.FC = () => {
                     Students
                   </p>
                   <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
-                    {stats?.studentsCount ?? 256}
+                    {stats?.totalStudents ?? stats?.studentsCount ?? 0}
                   </p>
                 </div>
               </Card>
@@ -126,7 +126,7 @@ export const Dashboard: React.FC = () => {
                     Pending Checks
                   </p>
                   <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
-                    {stats?.pendingChecksCount ?? 18}
+                    {stats?.pendingChecks ?? stats?.pendingChecksCount ?? 0}
                   </p>
                 </div>
               </Card>
@@ -146,7 +146,7 @@ export const Dashboard: React.FC = () => {
                     Checked Recently
                   </p>
                   <p className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
-                    {stats?.recentCheckingPercentage ?? 85}%
+                    {stats?.checkingPercentage ?? stats?.recentCheckingPercentage ?? 0}%
                   </p>
                 </div>
               </Card>

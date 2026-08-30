@@ -17,12 +17,14 @@ import { DonutChart } from '../components/common/DonutChart';
 import { Skeleton } from '../components/common/Skeleton';
 import { ErrorState } from '../components/common/ErrorState';
 import { CheckingSession } from '../types';
-import { api } from '../services/api';
+import { firebaseSync } from '../services/firebaseSync';
+import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 
 export const CheckingSummary: React.FC = () => {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { showToast } = useToast();
 
   const [session, setSession] = useState<CheckingSession | null>(null);
@@ -35,7 +37,7 @@ export const CheckingSummary: React.FC = () => {
       setLoading(true);
       setError(false);
       try {
-        const res = await api.getCheckingSessionById(sessionId);
+        const res = await firebaseSync.getCheckingSessionById(sessionId, user?.id);
         setSession(res.session);
       } catch (err) {
         console.error('Failed to load session summary', err);
@@ -45,7 +47,7 @@ export const CheckingSummary: React.FC = () => {
       }
     }
     load();
-  }, [sessionId]);
+  }, [sessionId, user?.id]);
 
   const handleExportCSV = () => {
     if (!session) return;

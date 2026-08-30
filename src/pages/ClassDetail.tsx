@@ -26,12 +26,14 @@ import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { DonutChart } from '../components/common/DonutChart';
 import { ClassItem, Student, CheckingSession } from '../types';
-import { api } from '../services/api';
+import { firebaseSync } from '../services/firebaseSync';
+import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 
 export const ClassDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<'students' | 'checking' | 'history' | 'reports'>('students');
@@ -52,7 +54,7 @@ export const ClassDetail: React.FC = () => {
     setLoading(true);
     setError(false);
     try {
-      const res = await api.getClassById(id);
+      const res = await firebaseSync.getClassById(id, user?.id);
       setClassItem(res.classItem);
       setStudents(res.students);
       setSessions(res.sessions);
@@ -72,7 +74,7 @@ export const ClassDetail: React.FC = () => {
     if (!id) return;
     setDeleting(true);
     try {
-      await api.deleteClass(id);
+      await firebaseSync.deleteClass(id);
       showToast('Class deleted successfully', 'success');
       navigate('/classes');
     } catch (err: any) {

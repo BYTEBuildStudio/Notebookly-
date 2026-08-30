@@ -5,7 +5,7 @@ import { Card } from '../components/common/Card';
 import { Input } from '../components/common/Input';
 import { Button } from '../components/common/Button';
 import { useToast } from '../contexts/ToastContext';
-import { api } from '../services/api';
+import { firebaseSync } from '../services/firebaseSync';
 
 export const AddClass: React.FC = () => {
   const navigate = useNavigate();
@@ -35,7 +35,7 @@ export const AddClass: React.FC = () => {
     setLoading(true);
     try {
       const fullClassName = section.trim() ? `${name.trim()}-${section.trim().toUpperCase()}` : name.trim();
-      const res = await api.createClass({
+      const res = await firebaseSync.createClass({
         name: fullClassName,
         section: section.trim().toUpperCase(),
         subject: subject.trim(),

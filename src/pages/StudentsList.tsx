@@ -9,10 +9,12 @@ import { StudentRowSkeleton } from '../components/common/Skeleton';
 import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { Student, ClassItem } from '../types';
-import { api } from '../services/api';
+import { firebaseSync } from '../services/firebaseSync';
+import { useAuth } from '../contexts/AuthContext';
 
 export const StudentsList: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialClassId = searchParams.get('classId') || '';
 
@@ -28,8 +30,8 @@ export const StudentsList: React.FC = () => {
     setError(false);
     try {
       const [studentsRes, classesRes] = await Promise.all([
-        api.getStudents(selectedClassId || undefined),
-        api.getClasses(),
+        firebaseSync.getStudents(selectedClassId || undefined, user?.id),
+        firebaseSync.getClasses(user?.id),
       ]);
       setStudents(studentsRes.students);
       setClasses(classesRes.classes);

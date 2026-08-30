@@ -18,11 +18,13 @@ import { Button } from '../components/common/Button';
 import { useTheme } from '../contexts/ThemeContext';
 import { useNetwork } from '../contexts/NetworkContext';
 import { useToast } from '../contexts/ToastContext';
-import { api } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
+import { firebaseSync } from '../services/firebaseSync';
 
 export const Settings: React.FC = () => {
   const { theme, setTheme } = useTheme();
   const { isOnline, syncStatus, triggerSync } = useNetwork();
+  const { user } = useAuth();
   const { showToast } = useToast();
 
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -31,9 +33,9 @@ export const Settings: React.FC = () => {
   const handleExportFullDB = async () => {
     try {
       const [classesRes, studentsRes, historyRes] = await Promise.all([
-        api.getClasses(),
-        api.getStudents(),
-        api.getCheckingSessions(),
+        firebaseSync.getClasses(user?.id),
+        firebaseSync.getStudents(undefined, user?.id),
+        firebaseSync.getCheckingSessions(undefined, user?.id),
       ]);
 
       const backup = {

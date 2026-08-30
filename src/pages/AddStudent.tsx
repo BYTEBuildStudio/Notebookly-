@@ -6,13 +6,15 @@ import { Card } from '../components/common/Card';
 import { Input } from '../components/common/Input';
 import { Button } from '../components/common/Button';
 import { ClassItem } from '../types';
-import { api } from '../services/api';
+import { firebaseSync } from '../services/firebaseSync';
+import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 
 export const AddStudent: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialClassId = searchParams.get('classId') || '';
+  const { user } = useAuth();
   const { showToast } = useToast();
 
   const [classes, setClasses] = useState<ClassItem[]>([]);
@@ -26,7 +28,7 @@ export const AddStudent: React.FC = () => {
   useEffect(() => {
     async function loadClasses() {
       try {
-        const res = await api.getClasses();
+        const res = await firebaseSync.getClasses(user?.id);
         setClasses(res.classes);
         if (!classId && res.classes.length > 0) {
           setClassId(res.classes[0].id);
@@ -36,7 +38,7 @@ export const AddStudent: React.FC = () => {
       }
     }
     loadClasses();
-  }, []);
+  }, [user?.id]);
 
   const validate = () => {
     const errs: Record<string, string> = {};
@@ -53,7 +55,7 @@ export const AddStudent: React.FC = () => {
 
     setLoading(true);
     try {
-      const res = await api.createStudent({
+      const res = await firebaseSync.createStudent({
         name: name.trim(),
         rollNumber: rollNumber.trim(),
         classId,

@@ -9,10 +9,12 @@ import { Skeleton, ClassCardSkeleton } from '../components/common/Skeleton';
 import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { ClassItem } from '../types';
-import { api } from '../services/api';
+import { firebaseSync } from '../services/firebaseSync';
+import { useAuth } from '../contexts/AuthContext';
 
 export const ClassesList: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -24,7 +26,7 @@ export const ClassesList: React.FC = () => {
     setLoading(true);
     setError(false);
     try {
-      const res = await api.getClasses();
+      const res = await firebaseSync.getClasses(user?.id);
       setClasses(res.classes);
     } catch (err) {
       console.error('Failed to load classes:', err);

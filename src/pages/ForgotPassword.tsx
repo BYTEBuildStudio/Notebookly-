@@ -3,10 +3,11 @@ import { useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, Mail, Send, CheckCircle2 } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
-import { api } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 
 export const ForgotPassword: React.FC = () => {
   const navigate = useNavigate();
+  const { sendPasswordReset } = useAuth();
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -21,7 +22,7 @@ export const ForgotPassword: React.FC = () => {
     setError('');
     setLoading(true);
     try {
-      await api.forgotPassword(email);
+      await sendPasswordReset(email);
       setSubmitted(true);
     } catch (err: any) {
       setError(err.message || 'Failed to send reset link.');

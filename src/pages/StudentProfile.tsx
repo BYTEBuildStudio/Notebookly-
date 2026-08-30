@@ -20,12 +20,14 @@ import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { Skeleton } from '../components/common/Skeleton';
 import { ErrorState } from '../components/common/ErrorState';
 import { Student, ClassItem } from '../types';
-import { api } from '../services/api';
+import { firebaseSync } from '../services/firebaseSync';
+import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 
 export const StudentProfile: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { showToast } = useToast();
 
   const [student, setStudent] = useState<Student | null>(null);
@@ -42,7 +44,7 @@ export const StudentProfile: React.FC = () => {
     setLoading(true);
     setError(false);
     try {
-      const res = await api.getStudentById(id);
+      const res = await firebaseSync.getStudentById(id, user?.id);
       setStudent(res.student);
       setClassItem(res.classItem || null);
       setHistory(res.history || []);
@@ -63,7 +65,7 @@ export const StudentProfile: React.FC = () => {
     if (!id) return;
     setDeleting(true);
     try {
-      await api.deleteStudent(id);
+      await firebaseSync.deleteStudent(id);
       showToast('Student deleted successfully', 'success');
       navigate(-1);
     } catch (err: any) {

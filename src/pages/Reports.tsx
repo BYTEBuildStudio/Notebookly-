@@ -25,10 +25,12 @@ import { DonutChart } from '../components/common/DonutChart';
 import { Skeleton } from '../components/common/Skeleton';
 import { ErrorState } from '../components/common/ErrorState';
 import { Badge } from '../components/common/Badge';
-import { api } from '../services/api';
+import { firebaseSync } from '../services/firebaseSync';
+import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 
 export const Reports: React.FC = () => {
+  const { user } = useAuth();
   const { showToast } = useToast();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -39,7 +41,7 @@ export const Reports: React.FC = () => {
     setLoading(true);
     setError(false);
     try {
-      const res = await api.getReports();
+      const res = await firebaseSync.getReports(user?.id);
       setData(res);
     } catch (err) {
       console.error('Failed to load reports', err);

@@ -20,13 +20,15 @@ import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { Badge } from '../components/common/Badge';
 import { CheckingSession, ClassItem } from '../types';
-import { api } from '../services/api';
+import { firebaseSync } from '../services/firebaseSync';
+import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 
 export const History: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const highlightSessionId = searchParams.get('session');
+  const { user } = useAuth();
   const { showToast } = useToast();
 
   const [sessions, setSessions] = useState<CheckingSession[]>([]);
@@ -43,8 +45,8 @@ export const History: React.FC = () => {
     setError(false);
     try {
       const [sessionsRes, classesRes] = await Promise.all([
-        api.getCheckingSessions(selectedClassId || undefined),
-        api.getClasses(),
+        firebaseSync.getCheckingSessions(selectedClassId || undefined, user?.id),
+        firebaseSync.getClasses(user?.id),
       ]);
       setSessions(sessionsRes.sessions);
       setClasses(classesRes.classes);

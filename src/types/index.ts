@@ -29,12 +29,14 @@ export interface ClassItem {
   id: string;
   userId: string;
   name: string; // e.g. "Class 9-A"
-  section: string; // e.g. "A"
+  section?: string; // e.g. "A"
   subject: string; // e.g. "Science"
   academicYear: string; // e.g. "2025 - 2026"
   description?: string;
-  status: 'active' | 'pending' | 'archived';
+  color?: string;
+  status?: 'active' | 'pending' | 'archived';
   studentCount?: number;
+  completionRate?: number;
   checkedPercentage?: number;
   createdAt: string;
   updatedAt: string;
@@ -49,16 +51,18 @@ export interface Student {
   notes?: string;
   lastCheckingStatus?: CheckingStatus;
   lastCheckingDate?: string;
+  lastCheckedDate?: string;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface StudentCheckingRecord {
-  studentId: string;
+  studentId?: string;
   studentName: string;
   rollNumber: string;
   status: CheckingStatus;
   notes?: string;
+  remarks?: string;
 }
 
 export interface CheckingSession {
@@ -77,30 +81,61 @@ export interface CheckingSession {
   percentage: number;
   records: StudentCheckingRecord[];
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface DashboardStats {
-  classesCount: number;
-  studentsCount: number;
-  pendingChecksCount: number;
-  recentCheckingPercentage: number;
+  classesCount?: number;
+  totalClasses?: number;
+  studentsCount?: number;
+  totalStudents?: number;
+  pendingChecksCount?: number;
+  pendingChecks?: number;
+  recentCheckingPercentage?: number;
+  checkingPercentage?: number;
   recentActivity: CheckingSession[];
 }
 
 export interface ReportSummary {
-  overallPercentage: number;
-  totalChecked: number;
-  completeTotal: number;
-  incompleteTotal: number;
-  notSubmittedTotal: number;
-  absentTotal: number;
-  timeline: {
+  overallPercentage?: number;
+  overallCompletionRate?: number;
+  overallRate?: number;
+  totalChecksCount?: number;
+  topClass?: string;
+  topPerformingClass?: string;
+  needsFollowup?: string;
+  needsFollowupClass?: string;
+  totalChecked?: number;
+  completeTotal?: number;
+  incompleteTotal?: number;
+  notSubmittedTotal?: number;
+  absentTotal?: number;
+  statusBreakdown?: {
+    complete: number;
+    incomplete: number;
+    notSubmitted: number;
+    absent: number;
+  };
+  classBreakdown?: Array<{
+    id: string;
+    name: string;
+    subject: string;
+    studentCount: number;
+    completionRate: number;
+    checksCount: number;
+  }>;
+  classPerformance?: Array<{
+    className: string;
+    percentage: number;
+    totalChecks: number;
+  }>;
+  timeline?: {
     date: string;
     percentage: number;
     complete: number;
     incomplete: number;
   }[];
-  classComparison: {
+  classComparison?: {
     classId: string;
     className: string;
     subject: string;

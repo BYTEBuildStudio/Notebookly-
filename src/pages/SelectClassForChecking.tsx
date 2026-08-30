@@ -7,10 +7,12 @@ import { Button } from '../components/common/Button';
 import { Skeleton } from '../components/common/Skeleton';
 import { ErrorState } from '../components/common/ErrorState';
 import { ClassItem } from '../types';
-import { api } from '../services/api';
+import { firebaseSync } from '../services/firebaseSync';
+import { useAuth } from '../contexts/AuthContext';
 
 export const SelectClassForChecking: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [checkingMode, setCheckingMode] = useState<'card' | 'quick'>('card');
@@ -22,7 +24,7 @@ export const SelectClassForChecking: React.FC = () => {
       setLoading(true);
       setError(false);
       try {
-        const res = await api.getClasses();
+        const res = await firebaseSync.getClasses(user?.id);
         setClasses(res.classes);
         if (res.classes.length > 0) {
           setSelectedClassId(res.classes[0].id);
@@ -35,7 +37,7 @@ export const SelectClassForChecking: React.FC = () => {
       }
     }
     load();
-  }, []);
+  }, [user?.id]);
 
   const handleStart = () => {
     if (!selectedClassId) return;

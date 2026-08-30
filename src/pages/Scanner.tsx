@@ -17,13 +17,15 @@ import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { ClassItem } from '../types';
-import { api } from '../services/api';
+import { firebaseSync } from '../services/firebaseSync';
+import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 
 export const Scanner: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const targetClassParam = searchParams.get('targetClassId') || '';
+  const { user } = useAuth();
   const { showToast } = useToast();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -42,7 +44,7 @@ export const Scanner: React.FC = () => {
   useEffect(() => {
     async function load() {
       try {
-        const res = await api.getClasses();
+        const res = await firebaseSync.getClasses(user?.id);
         setClasses(res.classes);
         if (!selectedClassId && res.classes.length > 0) {
           setSelectedClassId(res.classes[0].id);
@@ -52,7 +54,7 @@ export const Scanner: React.FC = () => {
       }
     }
     load();
-  }, []);
+  }, [user?.id]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -78,7 +80,7 @@ export const Scanner: React.FC = () => {
   const runOCR = async (imageBase64: string) => {
     setScanning(true);
     try {
-      const res = await api.scanRegisterOCR(imageBase64);
+      const res = await firebaseSync.scanRegisterOCR(imageBase64);
       setDetectedStudents(
         res.detectedStudents.map((s, idx) => ({
           id: `scanned-${idx}-${Date.now()}`,
@@ -128,7 +130,7 @@ export const Scanner: React.FC = () => {
     try {
       // Create each student in the selected class
       for (const st of validStudents) {
-        await api.createStudent({
+        await firebaseSync.createStudent({
           name: st.name.trim(),
           rollNumber: st.rollNumber.trim(),
           classId: selectedClassId,

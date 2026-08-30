@@ -17,12 +17,14 @@ import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { StudentRowSkeleton } from '../components/common/Skeleton';
 import { ErrorState } from '../components/common/ErrorState';
 import { Student, CheckingStatus, ClassItem } from '../types';
-import { api } from '../services/api';
+import { firebaseSync } from '../services/firebaseSync';
+import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 
 export const QuickCheckingList: React.FC = () => {
   const { classId } = useParams<{ classId: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { showToast } = useToast();
 
   const [classItem, setClassItem] = useState<ClassItem | null>(null);
@@ -41,7 +43,7 @@ export const QuickCheckingList: React.FC = () => {
       setLoading(true);
       setError(false);
       try {
-        const res = await api.getClassById(classId);
+        const res = await firebaseSync.getClassById(classId, user?.id);
         setClassItem(res.classItem);
         setStudents(res.students);
 
@@ -58,7 +60,7 @@ export const QuickCheckingList: React.FC = () => {
       }
     }
     load();
-  }, [classId]);
+  }, [classId, user?.id]);
 
   const setStatus = (studentId: string, status: CheckingStatus) => {
     setRecords((prev) => ({
@@ -94,7 +96,7 @@ export const QuickCheckingList: React.FC = () => {
         remarks: '',
       }));
 
-      const res = await api.createCheckingSession({
+      const res = await firebaseSync.createCheckingSession({
         classId: classItem.id,
         className: classItem.name,
         subject: classItem.subject,

@@ -20,7 +20,7 @@ import { Input } from '../components/common/Input';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
-import { api } from '../services/api';
+import { firebaseSync } from '../services/firebaseSync';
 
 export const Profile: React.FC = () => {
   const navigate = useNavigate();
@@ -59,7 +59,7 @@ export const Profile: React.FC = () => {
   const handleResetData = async () => {
     setResetting(true);
     try {
-      await api.resetSeedData();
+      await firebaseSync.resetSeedData(user?.id);
       showToast('Database reset to clean seed data', 'success');
       setTimeout(() => {
         window.location.reload();
