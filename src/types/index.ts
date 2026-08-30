@@ -110,6 +110,15 @@ export interface ReportSummary {
   incompleteTotal?: number;
   notSubmittedTotal?: number;
   absentTotal?: number;
+  totalRecords?: number;
+  attentionStudents?: Array<{
+    id: string;
+    name: string;
+    rollNumber: string;
+    className: string;
+    status: CheckingStatus;
+    reason: string;
+  }>;
   statusBreakdown?: {
     complete: number;
     incomplete: number;

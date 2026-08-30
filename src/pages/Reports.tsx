@@ -107,35 +107,35 @@ export const Reports: React.FC = () => {
               <Card padding="sm" className="flex flex-col justify-between">
                 <p className="text-[11px] font-semibold text-slate-500">Overall Rate</p>
                 <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1">
-                  {data.overallRate || 82}%
+                  {data.overallRate ?? 0}%
                 </p>
-                <span className="text-[10px] text-emerald-600 font-semibold mt-1">
-                  ↑ +4% vs last month
+                <span className="text-[10px] text-slate-500 font-semibold mt-1">
+                  Across all sessions
                 </span>
               </Card>
 
               <Card padding="sm" className="flex flex-col justify-between">
                 <p className="text-[11px] font-semibold text-slate-500">Total Checks</p>
                 <p className="text-2xl font-black text-slate-900 dark:text-slate-100 mt-1">
-                  {data.totalChecksCount || 148}
+                  {data.totalChecksCount ?? 0}
                 </p>
-                <span className="text-[10px] text-slate-400 mt-1">Across all classes</span>
+                <span className="text-[10px] text-slate-400 mt-1">Completed sessions</span>
               </Card>
 
               <Card padding="sm" className="flex flex-col justify-between">
                 <p className="text-[11px] font-semibold text-emerald-600">Top Class</p>
                 <p className="text-sm font-black text-slate-900 dark:text-slate-100 truncate mt-1">
-                  {data.topClass || 'Class 10-C (87%)'}
+                  {data.topClass || 'N/A'}
                 </p>
-                <span className="text-[10px] text-emerald-600 font-semibold mt-1">Highest consistency</span>
+                <span className="text-[10px] text-emerald-600 font-semibold mt-1">Highest completion</span>
               </Card>
 
               <Card padding="sm" className="flex flex-col justify-between">
                 <p className="text-[11px] font-semibold text-amber-600">Needs Followup</p>
                 <p className="text-sm font-black text-slate-900 dark:text-slate-100 truncate mt-1">
-                  {data.needsFollowup || 'Class 7-A (40%)'}
+                  {data.needsFollowup || 'None'}
                 </p>
-                <span className="text-[10px] text-amber-600 font-semibold mt-1">12 incomplete books</span>
+                <span className="text-[10px] text-amber-600 font-semibold mt-1">Lowest completion</span>
               </Card>
             </div>
 
@@ -215,19 +215,27 @@ export const Reports: React.FC = () => {
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-6">
                   Aggregate Submission Status
                 </h3>
-                <DonutChart
-                  total={256}
-                  centerLabel="82%"
-                  centerSublabel="Complete Rate"
-                  size={190}
-                  strokeWidth={24}
-                  segments={[
-                    { label: 'Complete', value: 210, color: '#16a34a' },
-                    { label: 'Incomplete', value: 30, color: '#f97316' },
-                    { label: 'Not Submitted', value: 10, color: '#ef4444' },
-                    { label: 'Absent', value: 6, color: '#64748b' },
-                  ]}
-                />
+                {(() => {
+                  const sb = data.statusBreakdown || { complete: 0, incomplete: 0, notSubmitted: 0, absent: 0 };
+                  const total = (sb.complete || 0) + (sb.incomplete || 0) + (sb.notSubmitted || 0) + (sb.absent || 0);
+                  const segments = [
+                    { label: 'Complete', value: sb.complete || 0, color: '#16a34a' },
+                    { label: 'Incomplete', value: sb.incomplete || 0, color: '#f97316' },
+                    { label: 'Not Submitted', value: sb.notSubmitted || 0, color: '#ef4444' },
+                    { label: 'Absent', value: sb.absent || 0, color: '#64748b' },
+                  ];
+
+                  return (
+                    <DonutChart
+                      total={total || 1}
+                      centerLabel={`${data.overallRate || 0}%`}
+                      centerSublabel="Complete Rate"
+                      size={190}
+                      strokeWidth={24}
+                      segments={segments}
+                    />
+                  );
+                })()}
               </Card>
 
               {/* Attention List */}
@@ -236,30 +244,33 @@ export const Reports: React.FC = () => {
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
                     Students Requiring Attention
                   </h3>
-                  <div className="space-y-2">
-                    {[
-                      { name: 'Kavya Rao', roll: '12', class: 'Class 9-A', status: 'INCOMPLETE', reason: 'Diagrams pending' },
-                      { name: 'Sameer Joshi', roll: '22', class: 'Class 8-B', status: 'NOT_SUBMITTED', reason: 'Missing 2 checks' },
-                      { name: 'Ananya Verma', roll: '04', class: 'Class 7-A', status: 'INCOMPLETE', reason: 'Incomplete Index' },
-                    ].map((st, i) => (
-                      <div
-                        key={i}
-                        className="p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs"
-                      >
-                        <div>
-                          <p className="font-bold text-slate-900 dark:text-slate-100">{st.name}</p>
-                          <p className="text-[11px] text-slate-400">
-                            #{st.roll} • {st.class} ({st.reason})
-                          </p>
+                  {data.attentionStudents && data.attentionStudents.length > 0 ? (
+                    <div className="space-y-2">
+                      {data.attentionStudents.map((st) => (
+                        <div
+                          key={st.id}
+                          className="p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs"
+                        >
+                          <div>
+                            <p className="font-bold text-slate-900 dark:text-slate-100">{st.name}</p>
+                            <p className="text-[11px] text-slate-400">
+                              #{st.rollNumber} • {st.className} ({st.reason})
+                            </p>
+                          </div>
+                          <Badge status={st.status as any} size="sm" />
                         </div>
-                        <Badge status={st.status as any} size="sm" />
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="py-8 text-center text-xs text-slate-400">
+                      <p className="font-semibold text-emerald-600 dark:text-emerald-400">All caught up!</p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">No students currently flagged as incomplete.</p>
+                    </div>
+                  )}
                 </div>
 
                 <p className="text-[11px] text-slate-400 mt-4 text-center">
-                  Tip: Send quick reminders or export reports for parent-teacher reviews.
+                  Tip: Use the Export button above to generate a comprehensive CSV report for your school records.
                 </p>
               </Card>
             </div>

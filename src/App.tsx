@@ -6,6 +6,7 @@ import { NetworkProvider } from './contexts/NetworkContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 
 import { AppLayout } from './components/layout/AppLayout';
+import { SplashScreen } from './components/common/SplashScreen';
 
 import { Welcome } from './pages/Welcome';
 import { SignIn } from './pages/SignIn';
@@ -53,6 +54,7 @@ export default function App() {
   return (
     <ThemeProvider>
       <ToastProvider>
+        <SplashScreen />
         <NetworkProvider>
           <AuthProvider>
             <BrowserRouter>

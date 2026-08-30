@@ -17,10 +17,10 @@ export const Welcome: React.FC = () => {
           Notebookly
         </h1>
         <p className="text-sm font-semibold text-blue-600 dark:text-blue-400 mt-1">
-          Smart notebook checking made simple.
+          Simplifying the way teachers manage their classrooms.
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 max-w-xs leading-relaxed">
-          Your teaching, organized beautifully. Manage classes, students and notebook checking effortlessly.
+          Your teaching, organized beautifully. Manage classes, students, and notebook checking effortlessly.
         </p>
       </div>
 
@@ -84,6 +84,9 @@ export const Welcome: React.FC = () => {
         </Button>
         <p className="text-[11px] text-center text-slate-400 dark:text-slate-500 pt-2">
           By continuing, you agree to our Terms & Privacy Policy.
+        </p>
+        <p className="text-[11px] text-center text-slate-400 dark:text-slate-500 pt-1 font-medium">
+          Built with purpose by <span className="text-blue-600 dark:text-blue-400 font-semibold">ByteBuild</span>.
         </p>
       </div>
     </div>

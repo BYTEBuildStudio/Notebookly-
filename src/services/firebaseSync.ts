@@ -808,11 +808,38 @@ export const firebaseSync = {
       const topClass = sorted.length > 0 ? sorted[0].name : 'None';
       const needsFollowupClass = sorted.length > 0 ? sorted[sorted.length - 1].name : 'None';
 
+      // Attention Students: students whose last status is INCOMPLETE or NOT_SUBMITTED
+      const classMap = new Map<string, string>();
+      classes.forEach((c) => classMap.set(c.id, c.name));
+
+      const attentionStudents = students
+        .filter((s) => s.lastCheckingStatus === 'INCOMPLETE' || s.lastCheckingStatus === 'NOT_SUBMITTED')
+        .slice(0, 6)
+        .map((s) => ({
+          id: s.id,
+          name: s.name,
+          rollNumber: s.rollNumber,
+          className: classMap.get(s.classId) || 'Class',
+          status: s.lastCheckingStatus || 'INCOMPLETE',
+          reason: s.lastCheckingStatus === 'INCOMPLETE' ? 'Incomplete Notebook' : 'Not Submitted',
+        }));
+
+      const classPerformance = classPerformances.map((c) => ({
+        className: c.name,
+        percentage: c.completionRate,
+        totalChecks: c.checksCount,
+      }));
+
       return {
         overallCompletionRate,
+        overallRate: overallCompletionRate,
+        overallPercentage: overallCompletionRate,
         totalChecksCount: sessions.length,
+        topClass,
         topPerformingClass: topClass,
-        needsFollowupClass: needsFollowupClass,
+        needsFollowup: needsFollowupClass,
+        needsFollowupClass,
+        totalRecords,
         statusBreakdown: {
           complete,
           incomplete,
@@ -820,6 +847,8 @@ export const firebaseSync = {
           absent,
         },
         classBreakdown: classPerformances,
+        classPerformance,
+        attentionStudents,
       };
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, 'reports');
