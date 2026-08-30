@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, User, Mail, Lock, UserPlus } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { getFriendlyAuthErrorMessage } from '../utils/authErrors';
 
 export const CreateAccount: React.FC = () => {
   const navigate = useNavigate();
-  const { signUp, signInWithGoogle } = useAuth();
+  const { signUp, isAuthenticated } = useAuth();
   const { showToast } = useToast();
 
   const [name, setName] = useState('');
@@ -18,6 +19,12 @@ export const CreateAccount: React.FC = () => {
   const [agree, setAgree] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate('/dashboard', { replace: true });
+    }
+  }, [isAuthenticated, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,7 +52,7 @@ export const CreateAccount: React.FC = () => {
       showToast('Account created successfully!', 'success');
       navigate('/dashboard');
     } catch (err: any) {
-      setError(err.message || 'Failed to create account. Please try again.');
+      setError(getFriendlyAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }

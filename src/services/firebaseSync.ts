@@ -23,15 +23,40 @@ import {
 function getValidUserId(explicitUserId?: string): string {
   const uid = explicitUserId || auth.currentUser?.uid;
   if (!uid) {
-    throw new Error('User is not authenticated');
+    throw new Error('User is not authenticated. Please sign in to continue.');
   }
-  return uid.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return uid.trim();
 }
 
 function generateSafeId(prefix: string): string {
   const timestamp = Date.now().toString(36);
   const randomStr = Math.random().toString(36).substring(2, 8);
   return `${prefix}_${timestamp}_${randomStr}`;
+}
+
+/**
+ * Recursively removes any `undefined` values from an object or array so that
+ * it is safe to write to Firestore without triggering "Unsupported field value: undefined" errors.
+ */
+export function sanitizeForFirestore<T>(data: T): T {
+  if (data === null || data === undefined) {
+    return null as any;
+  }
+  if (Array.isArray(data)) {
+    return data
+      .filter((item) => item !== undefined)
+      .map((item) => sanitizeForFirestore(item)) as any;
+  }
+  if (typeof data === 'object' && !(data instanceof Date)) {
+    const cleaned: Record<string, any> = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (value !== undefined) {
+        cleaned[key] = sanitizeForFirestore(value);
+      }
+    }
+    return cleaned as T;
+  }
+  return data;
 }
 
 export const firebaseSync = {
@@ -82,8 +107,9 @@ export const firebaseSync = {
         dataToSave.createdAt = new Date().toISOString();
       }
 
-      await setDoc(userRef, dataToSave, { merge: true });
-      return dataToSave as UserProfile;
+      const sanitized = sanitizeForFirestore(dataToSave);
+      await setDoc(userRef, sanitized, { merge: true });
+      return sanitized as UserProfile;
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
     }
@@ -149,15 +175,18 @@ export const firebaseSync = {
     }
   },
 
-  async createClass(data: {
-    name: string;
-    section?: string;
-    subject: string;
-    academicYear: string;
-    description?: string;
-    color?: string;
-  }): Promise<{ classItem: ClassItem }> {
-    const uid = getValidUserId();
+  async createClass(
+    data: {
+      name: string;
+      section?: string;
+      subject: string;
+      academicYear: string;
+      description?: string;
+      color?: string;
+    },
+    userId?: string
+  ): Promise<{ classItem: ClassItem }> {
+    const uid = getValidUserId(userId);
     const classId = generateSafeId('cls');
     const colors = ['#2563EB', '#059669', '#7C3AED', '#D97706', '#DB2777', '#0891B2'];
     const randomColor = colors[Math.floor(Math.random() * colors.length)];
@@ -177,23 +206,25 @@ export const firebaseSync = {
       updatedAt: new Date().toISOString(),
     };
 
+    const sanitizedClass = sanitizeForFirestore(newClass);
+
     try {
       const classRef = doc(db, 'classes', classId);
-      await setDoc(classRef, newClass);
-      return { classItem: newClass };
+      await setDoc(classRef, sanitizedClass);
+      return { classItem: sanitizedClass };
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `classes/${classId}`);
     }
   },
 
-  async updateClass(classId: string, data: Partial<ClassItem>): Promise<{ classItem: ClassItem }> {
-    const uid = getValidUserId();
+  async updateClass(classId: string, data: Partial<ClassItem>, userId?: string): Promise<{ classItem: ClassItem }> {
+    const uid = getValidUserId(userId);
     try {
       const classRef = doc(db, 'classes', classId);
-      const updatePayload: Record<string, any> = {
+      const updatePayload = sanitizeForFirestore({
         ...data,
         updatedAt: new Date().toISOString(),
-      };
+      });
       await updateDoc(classRef, updatePayload);
       const snap = await getDoc(classRef);
       return { classItem: snap.data() as ClassItem };
@@ -202,8 +233,8 @@ export const firebaseSync = {
     }
   },
 
-  async deleteClass(classId: string): Promise<{ message: string }> {
-    const uid = getValidUserId();
+  async deleteClass(classId: string, userId?: string): Promise<{ message: string }> {
+    const uid = getValidUserId(userId);
     try {
       const batch = writeBatch(db);
 
@@ -335,7 +366,7 @@ export const firebaseSync = {
             title: s.title || `${s.subject || 'Notebook'} Check`,
             subject: s.subject || classItem?.subject || 'Science',
             status: record.status,
-            remarks: record.remarks || record.notes,
+            remarks: record.remarks || record.notes || '',
           });
 
           if (record.status === 'COMPLETE') complete++;
@@ -364,31 +395,36 @@ export const firebaseSync = {
     }
   },
 
-  async createStudent(data: {
-    name: string;
-    rollNumber: string;
-    classId: string;
-    notes?: string;
-  }): Promise<{ student: Student }> {
-    const uid = getValidUserId();
+  async createStudent(
+    data: {
+      name: string;
+      rollNumber: string;
+      classId: string;
+      notes?: string;
+    },
+    userId?: string
+  ): Promise<{ student: Student }> {
+    const uid = getValidUserId(userId);
     const studentId = generateSafeId('std');
 
-    const newStudent: Student = {
+    const cleanNotes = (data.notes || '').trim();
+
+    const newStudentData: Record<string, any> = {
       id: studentId,
       userId: uid,
       classId: data.classId,
       name: data.name.trim(),
       rollNumber: data.rollNumber.trim(),
-      notes: (data.notes || '').trim(),
-      lastCheckingStatus: undefined,
-      lastCheckedDate: undefined,
+      notes: cleanNotes,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
 
+    const sanitizedStudent = sanitizeForFirestore(newStudentData);
+
     try {
       const studentRef = doc(db, 'students', studentId);
-      await setDoc(studentRef, newStudent);
+      await setDoc(studentRef, sanitizedStudent);
 
       // Update student count in class document
       try {
@@ -396,13 +432,16 @@ export const firebaseSync = {
         const classSnap = await getDoc(classRef);
         if (classSnap.exists()) {
           const currentCount = (classSnap.data() as ClassItem).studentCount || 0;
-          await updateDoc(classRef, { studentCount: currentCount + 1 });
+          await updateDoc(classRef, {
+            studentCount: currentCount + 1,
+            updatedAt: new Date().toISOString(),
+          });
         }
-      } catch {
-        // non-fatal count sync
+      } catch (countErr) {
+        console.warn('Class count sync non-fatal warning:', countErr);
       }
 
-      return { student: newStudent };
+      return { student: sanitizedStudent as Student };
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `students/${studentId}`);
     }
@@ -410,9 +449,10 @@ export const firebaseSync = {
 
   async createBulkStudents(
     classId: string,
-    students: Array<{ name: string; rollNumber?: string; notes?: string }>
+    students: Array<{ name: string; rollNumber?: string; notes?: string }>,
+    userId?: string
   ): Promise<{ count: number; students: Student[] }> {
-    const uid = getValidUserId();
+    const uid = getValidUserId(userId);
     const batch = writeBatch(db);
     const createdStudents: Student[] = [];
 
@@ -430,9 +470,10 @@ export const firebaseSync = {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
+      const sanitized = sanitizeForFirestore(student);
       const studentRef = doc(db, 'students', studentId);
-      batch.set(studentRef, student);
-      createdStudents.push(student);
+      batch.set(studentRef, sanitized);
+      createdStudents.push(sanitized);
     });
 
     try {
@@ -444,9 +485,12 @@ export const firebaseSync = {
         const studentsSnap = await getDocs(
           query(collection(db, 'students'), where('userId', '==', uid), where('classId', '==', classId))
         );
-        await updateDoc(classRef, { studentCount: studentsSnap.size });
-      } catch {
-        // non-fatal
+        await updateDoc(classRef, {
+          studentCount: studentsSnap.size,
+          updatedAt: new Date().toISOString(),
+        });
+      } catch (countErr) {
+        console.warn('Bulk student class count sync non-fatal:', countErr);
       }
 
       return { count: createdStudents.length, students: createdStudents };
@@ -455,14 +499,14 @@ export const firebaseSync = {
     }
   },
 
-  async updateStudent(studentId: string, data: Partial<Student>): Promise<{ student: Student }> {
-    const uid = getValidUserId();
+  async updateStudent(studentId: string, data: Partial<Student>, userId?: string): Promise<{ student: Student }> {
+    const uid = getValidUserId(userId);
     try {
       const studentRef = doc(db, 'students', studentId);
-      const payload = {
+      const payload = sanitizeForFirestore({
         ...data,
         updatedAt: new Date().toISOString(),
-      };
+      });
       await updateDoc(studentRef, payload);
       const snap = await getDoc(studentRef);
       return { student: snap.data() as Student };
@@ -471,8 +515,8 @@ export const firebaseSync = {
     }
   },
 
-  async deleteStudent(studentId: string): Promise<{ message: string }> {
-    const uid = getValidUserId();
+  async deleteStudent(studentId: string, userId?: string): Promise<{ message: string }> {
+    const uid = getValidUserId(userId);
     try {
       const studentRef = doc(db, 'students', studentId);
       const snap = await getDoc(studentRef);
@@ -489,7 +533,10 @@ export const firebaseSync = {
           const studentsSnap = await getDocs(
             query(collection(db, 'students'), where('userId', '==', uid), where('classId', '==', classId))
           );
-          await updateDoc(classRef, { studentCount: studentsSnap.size });
+          await updateDoc(classRef, {
+            studentCount: studentsSnap.size,
+            updatedAt: new Date().toISOString(),
+          });
         } catch {
           // non-fatal
         }
@@ -542,22 +589,25 @@ export const firebaseSync = {
     return this.getSessionById(sessionId, userId);
   },
 
-  async createCheckingSession(data: {
-    classId: string;
-    className?: string;
-    subject?: string;
-    date?: string;
-    title?: string;
-    records: Array<{
-      studentId?: string;
-      studentName: string;
-      rollNumber: string;
-      status: string;
-      remarks?: string;
-      notes?: string;
-    }>;
-  }): Promise<{ session: CheckingSession }> {
-    const uid = getValidUserId();
+  async createCheckingSession(
+    data: {
+      classId: string;
+      className?: string;
+      subject?: string;
+      date?: string;
+      title?: string;
+      records: Array<{
+        studentId?: string;
+        studentName: string;
+        rollNumber: string;
+        status: string;
+        remarks?: string;
+        notes?: string;
+      }>;
+    },
+    userId?: string
+  ): Promise<{ session: CheckingSession }> {
+    const uid = getValidUserId(userId);
     const sessionId = generateSafeId('sess');
     const sessionDate = data.date || new Date().toISOString();
 
@@ -586,6 +636,14 @@ export const firebaseSync = {
       }
     }
 
+    const cleanRecords = data.records.map((r) => ({
+      studentId: r.studentId || '',
+      studentName: r.studentName || '',
+      rollNumber: r.rollNumber || '',
+      status: r.status || 'COMPLETE',
+      remarks: (r.remarks || r.notes || '').trim(),
+    }));
+
     const session: CheckingSession = {
       id: sessionId,
       userId: uid,
@@ -600,38 +658,46 @@ export const firebaseSync = {
       notSubmittedCount,
       absentCount,
       percentage,
-      records: data.records as any,
+      records: cleanRecords as any,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
 
+    const sanitizedSession = sanitizeForFirestore(session);
+
     try {
       const sessRef = doc(db, 'checkingSessions', sessionId);
-      await setDoc(sessRef, session);
+      await setDoc(sessRef, sanitizedSession);
 
       // Update each student's last checked status in background
       const batch = writeBatch(db);
-      for (const record of data.records) {
+      for (const record of cleanRecords) {
         if (record.studentId) {
           const studentRef = doc(db, 'students', record.studentId);
-          batch.update(studentRef, {
-            lastCheckingStatus: record.status,
-            lastCheckedDate: sessionDate,
-            updatedAt: new Date().toISOString(),
-          });
+          batch.update(
+            studentRef,
+            sanitizeForFirestore({
+              lastCheckingStatus: record.status,
+              lastCheckedDate: sessionDate,
+              updatedAt: new Date().toISOString(),
+            })
+          );
         }
       }
 
       // Update class completion rate
       const classRef = doc(db, 'classes', data.classId);
-      batch.update(classRef, {
-        completionRate: percentage,
-        updatedAt: new Date().toISOString(),
-      });
+      batch.update(
+        classRef,
+        sanitizeForFirestore({
+          completionRate: percentage,
+          updatedAt: new Date().toISOString(),
+        })
+      );
 
       await batch.commit();
 
-      return { session };
+      return { session: sanitizedSession };
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `checkingSessions/${sessionId}`);
     }

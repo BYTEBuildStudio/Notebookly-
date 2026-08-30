@@ -1,20 +1,27 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, Mail, Lock, LogIn } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { getFriendlyAuthErrorMessage } from '../utils/authErrors';
 
 export const SignIn: React.FC = () => {
   const navigate = useNavigate();
-  const { signIn, signInWithGoogle } = useAuth();
+  const { signIn, signInWithGoogle, isAuthenticated } = useAuth();
   const { showToast } = useToast();
 
   const [email, setEmail] = useState('anita.sharma@school.com');
   const [password, setPassword] = useState('password123');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate('/dashboard', { replace: true });
+    }
+  }, [isAuthenticated, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,7 +36,7 @@ export const SignIn: React.FC = () => {
       showToast('Welcome back, Teacher!', 'success');
       navigate('/dashboard');
     } catch (err: any) {
-      setError(err.message || 'Failed to sign in. Please verify your credentials.');
+      setError(getFriendlyAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -42,7 +49,7 @@ export const SignIn: React.FC = () => {
       showToast('Signed in with Google', 'success');
       navigate('/dashboard');
     } catch (err: any) {
-      setError(err.message || 'Google sign-in failed');
+      setError(getFriendlyAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }

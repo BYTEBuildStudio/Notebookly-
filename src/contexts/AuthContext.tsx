@@ -16,6 +16,7 @@ interface AuthContextType {
   user: UserProfile | null;
   token: string | null;
   loading: boolean;
+  isAuthenticated: boolean;
   firebaseUser: FirebaseUser | null;
   domain: string;
   signIn: (email: string, password: string) => Promise<void>;
@@ -151,6 +152,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         token,
         loading,
+        isAuthenticated: !!firebaseUser || !!user,
         firebaseUser,
         domain: APP_DOMAIN,
         signIn,

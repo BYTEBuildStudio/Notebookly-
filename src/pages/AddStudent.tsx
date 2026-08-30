@@ -55,12 +55,15 @@ export const AddStudent: React.FC = () => {
 
     setLoading(true);
     try {
-      const res = await firebaseSync.createStudent({
-        name: name.trim(),
-        rollNumber: rollNumber.trim(),
-        classId,
-        notes: notes.trim(),
-      });
+      const res = await firebaseSync.createStudent(
+        {
+          name: name.trim(),
+          rollNumber: rollNumber.trim(),
+          classId,
+          notes: notes.trim(),
+        },
+        user?.id
+      );
       showToast(`Student "${res.student.name}" added successfully!`, 'success');
       navigate(`/classes/${classId}`);
     } catch (err: any) {

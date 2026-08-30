@@ -4,6 +4,7 @@ import { ArrowLeft, Mail, Send, CheckCircle2 } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { useAuth } from '../contexts/AuthContext';
+import { getFriendlyAuthErrorMessage } from '../utils/authErrors';
 
 export const ForgotPassword: React.FC = () => {
   const navigate = useNavigate();
@@ -25,7 +26,7 @@ export const ForgotPassword: React.FC = () => {
       await sendPasswordReset(email);
       setSubmitted(true);
     } catch (err: any) {
-      setError(err.message || 'Failed to send reset link.');
+      setError(getFriendlyAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }

@@ -134,28 +134,28 @@ export const StudentProfile: React.FC = () => {
                 <Card padding="sm" className="text-center">
                   <p className="text-[11px] font-semibold text-slate-500">Total Checks</p>
                   <p className="text-xl font-black text-slate-900 dark:text-slate-100 mt-1">
-                    {stats?.totalChecks ?? 18}
+                    {stats?.totalChecks ?? 0}
                   </p>
                 </Card>
 
                 <Card padding="sm" className="text-center">
                   <p className="text-[11px] font-semibold text-emerald-600">Complete</p>
                   <p className="text-xl font-black text-emerald-600 mt-1">
-                    {stats?.complete ?? 12}
+                    {stats?.complete ?? 0}
                   </p>
                 </Card>
 
                 <Card padding="sm" className="text-center">
                   <p className="text-[11px] font-semibold text-amber-600">Incomplete</p>
                   <p className="text-xl font-black text-amber-600 mt-1">
-                    {stats?.incomplete ?? 4}
+                    {stats?.incomplete ?? 0}
                   </p>
                 </Card>
 
                 <Card padding="sm" className="text-center">
                   <p className="text-[11px] font-semibold text-rose-600">Absent</p>
                   <p className="text-xl font-black text-rose-600 mt-1">
-                    {stats?.absent ?? 2}
+                    {stats?.absent ?? 0}
                   </p>
                 </Card>
               </div>
@@ -187,23 +187,11 @@ export const StudentProfile: React.FC = () => {
                     </Card>
                   ))
                 ) : (
-                  <div className="space-y-2">
-                    {[
-                      { date: '20 May 2025', status: 'COMPLETE' },
-                      { date: '18 May 2025', status: 'INCOMPLETE' },
-                      { date: '16 May 2025', status: 'COMPLETE' },
-                      { date: '14 May 2025', status: 'NOT_SUBMITTED' },
-                    ].map((item, idx) => (
-                      <Card key={idx} padding="sm" className="flex items-center justify-between">
-                        <div>
-                          <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">
-                            {item.date}
-                          </h4>
-                        </div>
-                        <Badge status={item.status} size="sm" />
-                      </Card>
-                    ))}
-                  </div>
+                  <Card padding="md" className="text-center py-6">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      No checking sessions recorded yet for this student.
+                    </p>
+                  </Card>
                 )}
               </div>
             </div>
