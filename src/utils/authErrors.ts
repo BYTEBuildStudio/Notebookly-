@@ -1,25 +1,32 @@
 /**
- * Maps Firebase Auth error codes into friendly user messages.
+ * Maps Firebase Auth error codes into friendly, clear user messages.
  */
 export function getFriendlyAuthErrorMessage(error: any): string {
-  if (!error) return 'An unexpected error occurred. Please try again.';
+  if (!error) return 'Something went wrong. Please try again.';
 
   const code = error.code || '';
-  const message = error.message || '';
+  const message = (typeof error === 'string' ? error : error.message) || '';
+
+  // Specific custom messages
+  if (message === 'Passwords do not match.') return 'Passwords do not match.';
+  if (message === 'Your password is too weak.') return 'Your password is too weak.';
+  if (message === 'Please enter a valid email address.') return 'Please enter a valid email address.';
 
   switch (code) {
     case 'auth/invalid-credential':
     case 'auth/user-not-found':
     case 'auth/wrong-password':
-      return 'Invalid email or password. Please check your credentials and try again.';
+    case 'auth/invalid-login-credentials':
+      return 'Invalid email or password.';
     case 'auth/email-already-in-use':
-      return 'An account with this email already exists. Please sign in instead.';
+      return 'This email is already registered.';
     case 'auth/weak-password':
-      return 'The password is too weak. Please use at least 6 characters.';
+      return 'Your password is too weak.';
     case 'auth/invalid-email':
-      return 'Please provide a valid email address.';
+      return 'Please enter a valid email address.';
     case 'auth/popup-closed-by-user':
-      return 'Sign-in cancelled. The popup was closed before completing.';
+    case 'auth/cancelled-popup-request':
+      return 'Google sign-in was cancelled.';
     case 'auth/popup-blocked':
       return 'Sign-in popup was blocked by the browser. Please allow popups for this site.';
     case 'auth/network-request-failed':
@@ -35,6 +42,7 @@ export function getFriendlyAuthErrorMessage(error: any): string {
           return getFriendlyAuthErrorMessage({ code: match[1] });
         }
       }
-      return message.replace(/^Firebase:\s*/, '') || 'Authentication failed. Please try again.';
+      return 'Something went wrong. Please try again.';
   }
 }
+

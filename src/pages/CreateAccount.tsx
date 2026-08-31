@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, User, Mail, Lock, UserPlus } from 'lucide-react';
+import { User, Mail, Lock, Eye, EyeOff, UserPlus, ArrowLeft, Sparkles, AlertCircle } from 'lucide-react';
 import { Button } from '../components/common/Button';
-import { Input } from '../components/common/Input';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { getFriendlyAuthErrorMessage } from '../utils/authErrors';
@@ -16,9 +15,12 @@ export const CreateAccount: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [agree, setAgree] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [agreeTerms, setAgreeTerms] = useState(true);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -26,6 +28,51 @@ export const CreateAccount: React.FC = () => {
       navigate('/dashboard', { replace: true });
     }
   }, [isAuthenticated, navigate]);
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = name.trim();
+    const cleanEmail = email.trim();
+
+    if (!cleanName || !cleanEmail || !password || !confirmPassword) {
+      setError('Please fill in all required fields.');
+      return;
+    }
+
+    if (!/\S+@\S+\.\S+/.test(cleanEmail)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+
+    if (password.length < 6) {
+      setError('Your password is too weak.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+
+    if (!agreeTerms) {
+      setError('You must agree to the Terms & Privacy Policy to continue.');
+      return;
+    }
+
+    setError('');
+    setLoading(true);
+
+    try {
+      await signUp(cleanName, cleanEmail, password);
+      showToast('Account created successfully! Welcome to Notebookly.', 'success');
+      navigate('/dashboard');
+    } catch (err: any) {
+      console.warn('Registration error caught:', err);
+      setError(getFriendlyAuthErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleGoogle = async () => {
     setError('');
@@ -44,9 +91,9 @@ export const CreateAccount: React.FC = () => {
     }
   };
 
-  const handleDemoSignIn = async () => {
+  const handleDemoSignUp = async () => {
     setError('');
-    setLoading(true);
+    setDemoLoading(true);
     try {
       await signIn('anita.sharma@school.com', 'password123');
       showToast('Welcome back, Anita Sharma!', 'success');
@@ -54,156 +101,236 @@ export const CreateAccount: React.FC = () => {
     } catch (err: any) {
       try {
         await signUp('Anita Sharma', 'anita.sharma@school.com', 'password123');
-        showToast('Demo teacher account created!', 'success');
+        showToast('Demo teacher account ready!', 'success');
         navigate('/dashboard');
       } catch (signupErr: any) {
         setError(getFriendlyAuthErrorMessage(signupErr));
       }
     } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name || !email || !password) {
-      setError('Please fill in all required fields.');
-      return;
-    }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters long.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
-    if (!agree) {
-      setError('You must agree to the Terms & Privacy Policy.');
-      return;
-    }
-
-    setError('');
-    setLoading(true);
-    try {
-      await signUp(name, email, password);
-      showToast('Account created successfully!', 'success');
-      navigate('/dashboard');
-    } catch (err: any) {
-      setError(getFriendlyAuthErrorMessage(err));
-    } finally {
-      setLoading(false);
+      setDemoLoading(false);
     }
   };
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8">
+      {/* Top Header & Branding */}
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <button
-          onClick={() => navigate('/welcome')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 mb-4 p-1 rounded-lg"
+          onClick={() => navigate('/sign-in')}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 mb-4 p-1 rounded-lg transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back
+          <span>Back to Log In</span>
         </button>
 
-        <h2 className="text-2xl font-black tracking-tight text-slate-900 dark:text-slate-100">
-          Create your account
-        </h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Let's get you started organizing your classes & checking
-        </p>
+        {/* Notebookly Official Logo & Branding */}
+        <div className="flex flex-col items-center text-center">
+          <div className="w-14 h-14 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm p-2.5 flex items-center justify-center mb-3">
+            <img
+              src="/icon.svg"
+              alt="Notebookly Logo"
+              className="w-full h-full object-contain"
+            />
+          </div>
+          <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-slate-100">
+            Create your account
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Start managing your classes with Notebookly.
+          </p>
+        </div>
       </div>
 
+      {/* Main Form Card */}
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white dark:bg-slate-900 py-8 px-6 shadow-sm border border-slate-200/80 dark:border-slate-800 rounded-2xl">
-          <form className="space-y-3.5" onSubmit={handleSubmit}>
-            {error && (
-              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-xs font-semibold text-rose-600 dark:text-rose-400">
-                {error}
+        <div className="bg-white dark:bg-slate-900 py-8 px-6 sm:px-8 shadow-sm border border-slate-200/80 dark:border-slate-800 rounded-3xl">
+          {/* Error Banner */}
+          {error && (
+            <div className="mb-4 p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 flex items-start gap-2.5 text-xs font-semibold text-rose-600 dark:text-rose-400 animate-in fade-in duration-200">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="flex-1">{error}</div>
+            </div>
+          )}
+
+          <form className="space-y-3.5" onSubmit={handleRegister}>
+            {/* Full Name */}
+            <div>
+              <label
+                htmlFor="register-name"
+                className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                Full name
+              </label>
+              <div className="relative rounded-2xl shadow-2xs">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <User className="w-4 h-4" />
+                </div>
+                <input
+                  id="register-name"
+                  type="text"
+                  autoComplete="name"
+                  required
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (error) setError('');
+                  }}
+                  placeholder="e.g. Anita Sharma"
+                  className="block w-full pl-10 pr-3.5 py-3 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all font-medium"
+                />
               </div>
-            )}
+            </div>
 
-            <Input
-              label="Full name"
-              placeholder="e.g. Anita Sharma"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              leftIcon={<User className="w-4 h-4" />}
-              required
-            />
+            {/* Email Field */}
+            <div>
+              <label
+                htmlFor="register-email"
+                className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                Email address
+              </label>
+              <div className="relative rounded-2xl shadow-2xs">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <Mail className="w-4 h-4" />
+                </div>
+                <input
+                  id="register-email"
+                  type="email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck="false"
+                  required
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (error) setError('');
+                  }}
+                  placeholder="teacher@school.com"
+                  className="block w-full pl-10 pr-3.5 py-3 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all font-medium"
+                />
+              </div>
+            </div>
 
-            <Input
-              label="Email address"
-              type="email"
-              placeholder="teacher@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              leftIcon={<Mail className="w-4 h-4" />}
-              required
-            />
+            {/* Password */}
+            <div>
+              <label
+                htmlFor="register-password"
+                className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                Password
+              </label>
+              <div className="relative rounded-2xl shadow-2xs">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <input
+                  id="register-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (error) setError('');
+                  }}
+                  placeholder="At least 6 characters"
+                  className="block w-full pl-10 pr-10 py-3 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all font-medium"
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
 
-            <Input
-              label="Password"
-              isPassword
-              placeholder="At least 6 characters"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              leftIcon={<Lock className="w-4 h-4" />}
-              required
-            />
+            {/* Confirm Password */}
+            <div>
+              <label
+                htmlFor="register-confirm-password"
+                className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                Confirm password
+              </label>
+              <div className="relative rounded-2xl shadow-2xs">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <input
+                  id="register-confirm-password"
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    if (error) setError('');
+                  }}
+                  placeholder="Repeat your password"
+                  className="block w-full pl-10 pr-10 py-3 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all font-medium"
+                />
+                <button
+                  type="button"
+                  aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                >
+                  {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
 
-            <Input
-              label="Confirm password"
-              isPassword
-              placeholder="Repeat your password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              leftIcon={<Lock className="w-4 h-4" />}
-              required
-            />
-
+            {/* Terms checkbox */}
             <div className="flex items-center gap-2 pt-1">
               <input
                 type="checkbox"
-                id="agree_terms"
-                checked={agree}
-                onChange={(e) => setAgree(e.target.checked)}
-                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300"
+                id="agree-terms"
+                checked={agreeTerms}
+                onChange={(e) => setAgreeTerms(e.target.checked)}
+                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 dark:border-slate-700 cursor-pointer"
               />
-              <label htmlFor="agree_terms" className="text-xs text-slate-600 dark:text-slate-400 select-none">
+              <label htmlFor="agree-terms" className="text-xs text-slate-600 dark:text-slate-400 select-none cursor-pointer">
                 I agree to the <span className="text-blue-600 dark:text-blue-400 underline">Terms & Privacy Policy</span>
               </label>
             </div>
 
+            {/* Submit Button */}
             <Button
               type="submit"
               variant="primary"
               size="lg"
-              className="w-full mt-3"
+              className="w-full mt-3 font-bold shadow-md shadow-blue-600/20"
               loading={loading}
+              disabled={loading || googleLoading || demoLoading}
               rightIcon={<UserPlus className="w-4 h-4" />}
             >
               Create Account
             </Button>
           </form>
 
-          <div className="mt-5">
+          {/* Divider */}
+          <div className="mt-6">
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
                 <div className="w-full border-t border-slate-200 dark:border-slate-800" />
               </div>
               <div className="relative flex justify-center text-xs">
-                <span className="bg-white dark:bg-slate-900 px-3 text-slate-400">or</span>
+                <span className="bg-white dark:bg-slate-900 px-3 font-semibold text-slate-400">
+                  OR
+                </span>
               </div>
             </div>
 
-            <div className="mt-4 space-y-2.5">
+            {/* Google and Demo Sign In */}
+            <div className="mt-5 space-y-2.5">
               <button
                 type="button"
                 onClick={handleGoogle}
-                disabled={googleLoading || loading}
-                className="w-full flex items-center justify-center gap-3 py-2.5 px-4 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 transition-colors shadow-2xs disabled:opacity-60 disabled:cursor-not-allowed"
+                disabled={googleLoading || loading || demoLoading}
+                className="w-full flex items-center justify-center gap-3 py-3 px-4 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 transition-colors shadow-2xs disabled:opacity-60 cursor-pointer"
               >
                 {googleLoading ? (
                   <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
@@ -232,19 +359,24 @@ export const CreateAccount: React.FC = () => {
 
               <button
                 type="button"
-                onClick={handleDemoSignIn}
-                disabled={loading || googleLoading}
-                className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200/60 dark:border-blue-800/60 transition-colors disabled:opacity-60"
+                onClick={handleDemoSignUp}
+                disabled={loading || googleLoading || demoLoading}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200/60 dark:border-blue-800/60 transition-colors disabled:opacity-60 cursor-pointer"
               >
-                <span>⚡ 1-Tap Demo Teacher Sign-in (Anita Sharma)</span>
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{demoLoading ? 'Starting demo...' : '1-Tap Demo Teacher Sign-in (Anita Sharma)'}</span>
               </button>
             </div>
           </div>
 
-          <p className="mt-5 text-center text-xs text-slate-500 dark:text-slate-400">
+          {/* Bottom Switch Link */}
+          <p className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">
             Already have an account?{' '}
-            <Link to="/sign-in" className="font-semibold text-blue-600 dark:text-blue-400 hover:underline">
-              Sign in
+            <Link
+              to="/sign-in"
+              className="font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+            >
+              Log In
             </Link>
           </p>
         </div>

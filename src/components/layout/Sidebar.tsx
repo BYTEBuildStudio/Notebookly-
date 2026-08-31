@@ -41,8 +41,8 @@ export const Sidebar: React.FC = () => {
           onClick={() => navigate('/dashboard')}
           className="flex items-center gap-2.5 cursor-pointer group"
         >
-          <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-xs shadow-blue-500/20 group-hover:scale-105 transition-transform">
-            <BookOpen className="w-5 h-5" />
+          <div className="w-9 h-9 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center p-1.5 shadow-xs group-hover:scale-105 transition-transform">
+            <img src="/icon.svg" alt="Notebookly" className="w-full h-full object-contain" />
           </div>
           <div>
             <span className="text-base font-black tracking-tight text-slate-900 dark:text-slate-100 flex items-center gap-1">

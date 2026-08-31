@@ -63,7 +63,9 @@ export default function App() {
                 {/* Public Auth Routes */}
                 <Route path="/welcome" element={<Welcome />} />
                 <Route path="/sign-in" element={<SignIn />} />
+                <Route path="/login" element={<Navigate to="/sign-in" replace />} />
                 <Route path="/create-account" element={<CreateAccount />} />
+                <Route path="/register" element={<Navigate to="/create-account" replace />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/offline" element={<Offline />} />
 

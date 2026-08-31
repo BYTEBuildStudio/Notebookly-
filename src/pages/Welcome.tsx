@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { CheckSquare, Zap, BarChart2, ShieldCheck, ArrowRight } from 'lucide-react';
+import { useNavigate, Link } from 'react-router-dom';
+import { Zap, BarChart2, ShieldCheck, ArrowRight, Sparkles } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -47,25 +47,29 @@ export const Welcome: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-blue-50/60 via-slate-50 to-white dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex flex-col justify-between p-6 sm:p-10 max-w-md mx-auto">
+    <div className="min-h-screen bg-gradient-to-b from-blue-50/70 via-slate-50 to-white dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex flex-col justify-between p-6 sm:p-10 max-w-md mx-auto">
       {/* Header Brand */}
-      <div className="pt-6 sm:pt-10 flex flex-col items-center text-center">
-        <div className="w-16 h-16 rounded-2xl bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/30 mb-4 animate-in zoom-in-75 duration-300">
-          <CheckSquare className="w-9 h-9" />
+      <div className="pt-4 sm:pt-8 flex flex-col items-center text-center">
+        <div className="w-18 h-18 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-3.5 flex items-center justify-center mb-4 transition-transform hover:scale-105">
+          <img
+            src="/icon.svg"
+            alt="Notebookly Logo"
+            className="w-full h-full object-contain"
+          />
         </div>
-        <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-1.5">
+        <h1 className="text-3xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-1.5">
           Notebookly
         </h1>
         <p className="text-sm font-semibold text-blue-600 dark:text-blue-400 mt-1">
           Simplifying the way teachers manage their classrooms.
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 max-w-xs leading-relaxed">
-          Your teaching, organized beautifully. Manage classes, students, and notebook checking effortlessly.
+          Your teaching, organized beautifully. Manage classes, student submissions, and notebook checking effortlessly.
         </p>
       </div>
 
-      {/* Feature Highlights matching the design mockup */}
-      <div className="my-8 space-y-3.5">
+      {/* Feature Highlights */}
+      <div className="my-6 space-y-3">
         <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div className="w-9 h-9 rounded-xl bg-blue-100 dark:bg-blue-950/80 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
             <Zap className="w-5 h-5" />
@@ -95,16 +99,28 @@ export const Welcome: React.FC = () => {
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">Secure & Private</h3>
+            <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">Secure & Offline-Ready</h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Your classroom records stay safe, backed up, and synced automatically.
+              Syncs to cloud when online and works smoothly offline anytime.
             </p>
           </div>
         </div>
       </div>
 
       {/* Action Buttons */}
-      <div className="space-y-2.5 pb-4">
+      <div className="space-y-3 pb-4">
+        {/* Primary Get Started Button -> routes to LOGIN by default */}
+        <Button
+          onClick={() => navigate('/sign-in')}
+          variant="primary"
+          size="lg"
+          className="w-full text-sm font-bold shadow-md shadow-blue-600/20"
+          rightIcon={<ArrowRight className="w-4 h-4" />}
+        >
+          Get Started
+        </Button>
+
+        {/* Google Authentication */}
         <button
           type="button"
           onClick={handleGoogle}
@@ -136,41 +152,32 @@ export const Welcome: React.FC = () => {
           <span>{googleLoading ? 'Connecting with Google...' : 'Continue with Google'}</span>
         </button>
 
-        <Button
-          onClick={() => navigate('/create-account')}
-          variant="primary"
-          size="lg"
-          className="w-full"
-          rightIcon={<ArrowRight className="w-4 h-4" />}
+        {/* 1-Tap Quick Demo */}
+        <button
+          type="button"
+          onClick={handleDemoSignIn}
+          disabled={demoLoading || googleLoading}
+          className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200/60 dark:border-blue-800/60 transition-colors disabled:opacity-60"
         >
-          Create Free Account
-        </Button>
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>{demoLoading ? 'Starting demo...' : '1-Tap Demo Teacher Sign-in'}</span>
+        </button>
 
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            onClick={() => navigate('/sign-in')}
-            variant="outline"
-            size="md"
-            className="w-full text-xs"
+        {/* Create Account Link */}
+        <p className="text-xs text-center text-slate-500 dark:text-slate-400 pt-1">
+          Don't have an account?{' '}
+          <Link
+            to="/create-account"
+            className="font-bold text-blue-600 dark:text-blue-400 hover:underline"
           >
-            Sign In
-          </Button>
+            Create Account
+          </Link>
+        </p>
 
-          <Button
-            onClick={handleDemoSignIn}
-            variant="secondary"
-            size="md"
-            disabled={demoLoading || googleLoading}
-            className="w-full text-xs"
-          >
-            {demoLoading ? 'Loading...' : '⚡ 1-Tap Demo'}
-          </Button>
-        </div>
-
-        <p className="text-[11px] text-center text-slate-400 dark:text-slate-500 pt-2">
+        <p className="text-[11px] text-center text-slate-400 dark:text-slate-500 pt-1">
           By continuing, you agree to our Terms & Privacy Policy.
         </p>
-        <p className="text-[11px] text-center text-slate-400 dark:text-slate-500 pt-0.5 font-medium">
+        <p className="text-[11px] text-center text-slate-400 dark:text-slate-500 font-medium">
           Built with purpose by <span className="text-blue-600 dark:text-blue-400 font-semibold">ByteBuild</span>.
         </p>
       </div>
