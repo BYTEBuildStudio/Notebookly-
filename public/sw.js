@@ -1,7 +1,8 @@
-const CACHE_NAME = 'notebookly-v1';
+const CACHE_NAME = 'notebookly-v2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
+  '/offline.html',
   '/manifest.webmanifest',
   '/icon.svg'
 ];
@@ -31,7 +32,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Pass API requests through with network-first or network-only
+  // Pass API requests through with network-first and fallback message
   if (event.request.url.includes('/api/')) {
     event.respondWith(
       fetch(event.request).catch(() => {
@@ -40,6 +41,34 @@ self.addEventListener('fetch', (event) => {
           { status: 503, headers: { 'Content-Type': 'application/json' } }
         );
       })
+    );
+    return;
+  }
+
+  // Handle page navigation requests with offline fallback
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const responseToCache = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseToCache);
+            });
+          }
+          return networkResponse;
+        })
+        .catch(async () => {
+          const cachedResponse = await caches.match(event.request);
+          if (cachedResponse) {
+            return cachedResponse;
+          }
+          const offlineFallback = await caches.match('/offline.html');
+          if (offlineFallback) {
+            return offlineFallback;
+          }
+          return caches.match('/index.html');
+        })
     );
     return;
   }
@@ -63,3 +92,4 @@ self.addEventListener('fetch', (event) => {
     })
   );
 });
+

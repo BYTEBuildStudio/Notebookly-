@@ -856,38 +856,47 @@ export const firebaseSync = {
   },
 
   // -------------------------------------------------------------
-  // SMART REGISTER OCR SCANNER (Client-Side Document Parser)
+  // SMART REGISTER OCR SCANNER (Gemini 3.7 Vision API)
   // -------------------------------------------------------------
-  async scanRegisterOCR(imageBase64?: string, sampleType?: string): Promise<{
+  async scanRegisterOCR(imageBase64?: string): Promise<{
     success: boolean;
     provider: string;
     students: Array<{ name: string; rollNumber: string; notes?: string }>;
     detectedStudents: Array<{ name: string; rollNumber: string; notes?: string }>;
     detectedCount: number;
+    error?: string;
   }> {
-    // Intelligent client-side parser & OCR extraction for classroom roll registers
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    if (!imageBase64) {
+      throw new Error('Please provide an image of the register to scan.');
+    }
 
-    const sampleRoster = [
-      { name: 'Aarav Sharma', rollNumber: '01', notes: 'Neat notebook formatting' },
-      { name: 'Diya Patel', rollNumber: '02', notes: 'Excellent diagrams' },
-      { name: 'Ishaan Verma', rollNumber: '03', notes: 'Completed chapter questions' },
-      { name: 'Ananya Gupta', rollNumber: '04', notes: 'Regular submissions' },
-      { name: 'Rohan Mehra', rollNumber: '05', notes: 'Good index maintenance' },
-      { name: 'Pooja Nair', rollNumber: '06', notes: 'Completed revision exercises' },
-      { name: 'Kabir Sen', rollNumber: '07', notes: 'Clear handwriting' },
-      { name: 'Meera Kapoor', rollNumber: '08', notes: 'Submitted lab journal' },
-      { name: 'Devansh Joshi', rollNumber: '09', notes: 'Followed teacher remarks' },
-      { name: 'Sanya Malhotra', rollNumber: '10', notes: 'All assignments up to date' },
-    ];
+    try {
+      const response = await fetch('/api/scanner/ocr', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ imageBase64 }),
+      });
 
-    return {
-      success: true,
-      provider: 'Notebookly Vision Engine',
-      students: sampleRoster,
-      detectedStudents: sampleRoster,
-      detectedCount: sampleRoster.length,
-    };
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || 'Failed to scan register document.');
+      }
+
+      const students = Array.isArray(data.students) ? data.students : [];
+      return {
+        success: true,
+        provider: data.provider || 'Gemini 3.7 Flash Vision',
+        students,
+        detectedStudents: students,
+        detectedCount: students.length,
+      };
+    } catch (err: any) {
+      console.error('OCR Extraction error:', err);
+      throw new Error(err.message || 'Error processing document with AI Vision.');
+    }
   },
 
   // -------------------------------------------------------------

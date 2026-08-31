@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>You are offline - Notebookly</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-ring: rgba(37, 99, 235, 0.25);
+      --amber-bg: #fef3c7;
+      --amber-border: #fcd34d;
+      --amber-text: #92400e;
+      --radius: 1.25rem;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #020617;
+        --card-bg: #0f172a;
+        --text-main: #f8fafc;
+        --text-muted: #94a3b8;
+        --border: #1e293b;
+        --primary: #3b82f6;
+        --primary-hover: #2563eb;
+        --primary-ring: rgba(59, 130, 246, 0.35);
+        --amber-bg: rgba(245, 158, 11, 0.12);
+        --amber-border: rgba(245, 158, 11, 0.28);
+        --amber-text: #fbbf24;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background-color: var(--bg);
+      color: var(--text-main);
+      padding: 1.5rem;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 440px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 2.25rem 2rem;
+      text-align: center;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .app-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 2rem;
+      text-decoration: none;
+    }
+
+    .app-logo {
+      width: 2rem;
+      height: 2rem;
+      border-radius: 0.5rem;
+    }
+
+    .app-name {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: var(--text-main);
+      letter-spacing: -0.02em;
+    }
+
+    .icon-wrapper {
+      position: relative;
+      width: 5rem;
+      height: 5rem;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 1.5rem;
+    }
+
+    .icon-wrapper svg {
+      width: 2.5rem;
+      height: 2.5rem;
+      color: var(--amber-text);
+    }
+
+    .ping-dot {
+      position: absolute;
+      top: 0.25rem;
+      right: 0.25rem;
+      width: 0.875rem;
+      height: 0.875rem;
+      background: #ef4444;
+      border: 2px solid var(--card-bg);
+      border-radius: 9999px;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--text-main);
+      margin-bottom: 0.625rem;
+    }
+
+    p.description {
+      font-size: 0.9375rem;
+      line-height: 1.55;
+      color: var(--text-muted);
+      margin-bottom: 1.75rem;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: var(--amber-bg);
+      color: var(--amber-text);
+      border: 1px solid var(--amber-border);
+      padding: 0.35rem 0.85rem;
+      border-radius: 9999px;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      margin-bottom: 1.75rem;
+    }
+
+    .status-badge .dot {
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: 9999px;
+      background-color: currentColor;
+    }
+
+    .btn-retry {
+      width: 100%;
+      background-color: var(--primary);
+      color: #ffffff;
+      border: none;
+      padding: 0.875rem 1.5rem;
+      border-radius: 0.875rem;
+      font-size: 0.9375rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      transition: all 0.15s ease-in-out;
+      outline: none;
+      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+    }
+
+    .btn-retry:hover {
+      background-color: var(--primary-hover);
+    }
+
+    .btn-retry:focus-visible {
+      box-shadow: 0 0 0 4px var(--primary-ring);
+    }
+
+    .btn-retry:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+    }
+
+    .btn-retry svg {
+      width: 1.125rem;
+      height: 1.125rem;
+      transition: transform 0.3s ease;
+    }
+
+    .btn-retry.spinning svg {
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .tips-box {
+      margin-top: 1.75rem;
+      padding-top: 1.5rem;
+      border-top: 1px dashed var(--border);
+      width: 100%;
+      text-align: left;
+    }
+
+    .tips-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    .tips-list {
+      list-style-type: none;
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    .tips-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.4rem;
+    }
+
+    .tips-list li::before {
+      content: "•";
+      color: var(--primary);
+      font-weight: bold;
+    }
+
+    .footer {
+      margin-top: 1.5rem;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="container" role="main">
+    <div class="app-brand">
+      <img src="/icon.svg" alt="Notebookly" class="app-logo" />
+      <span class="app-name">Notebookly</span>
+    </div>
+
+    <div class="icon-wrapper" aria-hidden="true">
+      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M1 1l22 22M16.72 11.06A10.94 10.94 0 0119 12.55M5 12.55a10.94 10.94 0 015.17-2.39m4.83.63a10.94 10.94 0 012.72 1.21M8.53 16.11a6 6 0 016.95 0M12 20h.01" />
+      </svg>
+      <div class="ping-dot"></div>
+    </div>
+
+    <div id="statusBadge" class="status-badge">
+      <span class="dot"></span>
+      <span id="statusText">Connection offline</span>
+    </div>
+
+    <h1>You are offline</h1>
+    <p class="description">
+      Notebookly is unable to reach the internet right now. Please check your network connection and reload to resume checking and managing classroom notebooks.
+    </p>
+
+    <button id="retryBtn" class="btn-retry" type="button" aria-label="Retry connection">
+      <svg id="retryIcon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+      </svg>
+      <span id="btnText">Retry Connection</span>
+    </button>
+
+    <div class="tips-box">
+      <div class="tips-title">Quick troubleshooting</div>
+      <ul class="tips-list">
+        <li>Ensure Wi-Fi or cellular data is enabled.</li>
+        <li>Disable Airplane Mode if activated.</li>
+        <li>We'll automatically reload once connectivity returns.</li>
+      </ul>
+    </div>
+  </main>
+
+  <footer class="footer">
+    Built with purpose by ByteBuild
+  </footer>
+
+  <script>
+    const retryBtn = document.getElementById('retryBtn');
+    const retryIcon = document.getElementById('retryIcon');
+    const btnText = document.getElementById('btnText');
+    const statusBadge = document.getElementById('statusBadge');
+    const statusText = document.getElementById('statusText');
+
+    function checkConnectionAndReload() {
+      retryBtn.disabled = true;
+      retryBtn.classList.add('spinning');
+      btnText.textContent = 'Checking connection...';
+
+      if (navigator.onLine) {
+        fetch('/', { method: 'HEAD', cache: 'no-cache' })
+          .then(() => {
+            statusBadge.style.background = '#dcfce7';
+            statusBadge.style.borderColor = '#86efac';
+            statusBadge.style.color = '#166534';
+            statusText.textContent = 'Connection restored! Reloading...';
+            btnText.textContent = 'Reloading application...';
+            setTimeout(() => {
+              window.location.reload();
+            }, 500);
+          })
+          .catch(() => {
+            handleStillOffline();
+          });
+      } else {
+        setTimeout(handleStillOffline, 800);
+      }
+    }
+
+    function handleStillOffline() {
+      retryBtn.disabled = false;
+      retryBtn.classList.remove('spinning');
+      btnText.textContent = 'Retry Connection';
+      statusText.textContent = 'Still offline';
+      statusBadge.style.background = 'var(--amber-bg)';
+      statusBadge.style.borderColor = 'var(--amber-border)';
+      statusBadge.style.color = 'var(--amber-text)';
+    }
+
+    retryBtn.addEventListener('click', checkConnectionAndReload);
+
+    // Auto-reload as soon as device reconnects to internet
+    window.addEventListener('online', () => {
+      statusBadge.style.background = '#dcfce7';
+      statusBadge.style.borderColor = '#86efac';
+      statusBadge.style.color = '#166534';
+      statusText.textContent = 'Connection restored! Reloading...';
+      btnText.textContent = 'Reloading...';
+      retryBtn.classList.add('spinning');
+      setTimeout(() => {
+        window.location.reload();
+      }, 500);
+    });
+
+    window.addEventListener('offline', () => {
+      handleStillOffline();
+    });
+  </script>
+</body>
+</html>

@@ -31,6 +31,7 @@ import { Reports } from './pages/Reports';
 import { Scanner } from './pages/Scanner';
 import { Profile } from './pages/Profile';
 import { Settings } from './pages/Settings';
+import { Offline } from './pages/Offline';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, loading } = useAuth();
@@ -64,6 +65,7 @@ export default function App() {
                 <Route path="/sign-in" element={<SignIn />} />
                 <Route path="/create-account" element={<CreateAccount />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/offline" element={<Offline />} />
 
                 {/* Protected Application Routes with Shell */}
                 <Route
