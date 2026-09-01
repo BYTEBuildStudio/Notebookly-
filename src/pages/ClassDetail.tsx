@@ -411,52 +411,73 @@ export const ClassDetail: React.FC = () => {
             )}
 
             {/* TAB 4: REPORTS */}
-            {activeTab === 'reports' && (
-              <div className="space-y-6">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Card padding="lg" className="flex flex-col items-center justify-center text-center">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-4">
-                      Completion Breakdown
-                    </h4>
-                    <DonutChart
-                      total={students.length || 28}
-                      centerLabel={`${classItem.checkedPercentage ?? 85}%`}
-                      centerSublabel="Complete"
-                      segments={[
-                        { label: 'Complete', value: 22, color: '#16a34a' },
-                        { label: 'Incomplete', value: 4, color: '#f97316' },
-                        { label: 'Not Submitted', value: 1, color: '#ef4444' },
-                        { label: 'Absent', value: 1, color: '#64748b' },
-                      ]}
-                    />
-                  </Card>
+            {activeTab === 'reports' && (() => {
+              const completeCount = students.filter((s) => s.lastCheckingStatus === 'COMPLETE').length;
+              const incompleteCount = students.filter((s) => s.lastCheckingStatus === 'INCOMPLETE').length;
+              const notSubmittedCount = students.filter((s) => s.lastCheckingStatus === 'NOT_SUBMITTED').length;
+              const absentCount = students.filter((s) => s.lastCheckingStatus === 'ABSENT').length;
+              const evaluatedCount = completeCount + incompleteCount + notSubmittedCount + absentCount;
+              const realPercentage = evaluatedCount > 0 ? Math.round((completeCount / evaluatedCount) * 100) : 0;
 
-                  <Card padding="lg" className="flex flex-col justify-center space-y-4">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                      Checking Stats
-                    </h4>
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-slate-600 dark:text-slate-400">Total Enrolled:</span>
-                        <span className="font-bold text-slate-900 dark:text-slate-100">{students.length}</span>
+              return (
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Card padding="lg" className="flex flex-col items-center justify-center text-center">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-4">
+                        Completion Breakdown
+                      </h4>
+                      <DonutChart
+                        total={students.length || 1}
+                        centerLabel={`${realPercentage}%`}
+                        centerSublabel="Complete"
+                        segments={[
+                          { label: 'Complete', value: completeCount, color: '#16a34a' },
+                          { label: 'Incomplete', value: incompleteCount, color: '#f97316' },
+                          { label: 'Not Submitted', value: notSubmittedCount, color: '#ef4444' },
+                          { label: 'Absent', value: absentCount, color: '#64748b' },
+                        ]}
+                      />
+                    </Card>
+
+                    <Card padding="lg" className="flex flex-col justify-center space-y-4">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+                        Checking Stats
+                      </h4>
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-slate-600 dark:text-slate-400">Total Enrolled:</span>
+                          <span className="font-bold text-slate-900 dark:text-slate-100">{students.length}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-emerald-600">Complete:</span>
+                          <span className="font-bold text-emerald-600">
+                            {completeCount} ({evaluatedCount > 0 ? Math.round((completeCount / evaluatedCount) * 100) : 0}%)
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-amber-600">Incomplete:</span>
+                          <span className="font-bold text-amber-600">
+                            {incompleteCount} ({evaluatedCount > 0 ? Math.round((incompleteCount / evaluatedCount) * 100) : 0}%)
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-rose-600">Not Submitted:</span>
+                          <span className="font-bold text-rose-600">
+                            {notSubmittedCount} ({evaluatedCount > 0 ? Math.round((notSubmittedCount / evaluatedCount) * 100) : 0}%)
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-slate-500">Absent:</span>
+                          <span className="font-bold text-slate-500">
+                            {absentCount} ({evaluatedCount > 0 ? Math.round((absentCount / evaluatedCount) * 100) : 0}%)
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-emerald-600">Complete:</span>
-                        <span className="font-bold text-emerald-600">22 (78%)</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-amber-600">Incomplete:</span>
-                        <span className="font-bold text-amber-600">4 (14%)</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-rose-600">Not Submitted:</span>
-                        <span className="font-bold text-rose-600">1 (4%)</span>
-                      </div>
-                    </div>
-                  </Card>
+                    </Card>
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </>
         )}
       </div>

@@ -178,7 +178,7 @@ export const Welcome: React.FC = () => {
           By continuing, you agree to our Terms & Privacy Policy.
         </p>
         <p className="text-[11px] text-center text-slate-400 dark:text-slate-500 font-medium">
-          Built with purpose by <span className="text-blue-600 dark:text-blue-400 font-semibold">ByteBuild</span>.
+          Built with care by <span className="text-blue-600 dark:text-blue-400 font-semibold">ByteBuild</span>.
         </p>
       </div>
     </div>

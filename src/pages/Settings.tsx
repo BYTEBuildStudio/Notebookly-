@@ -258,6 +258,9 @@ export const Settings: React.FC = () => {
           <p className="text-slate-500 max-w-sm mx-auto leading-relaxed">
             Engineered for teachers to simplify classroom notebook checking and performance tracking.
           </p>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium pt-1">
+            Built with care by <span className="text-blue-600 dark:text-blue-400 font-semibold">ByteBuild</span>.
+          </p>
         </Card>
       </div>
     </div>

@@ -153,6 +153,10 @@ export const Sidebar: React.FC = () => {
             <LogOut className="w-4 h-4" />
           </button>
         </div>
+        <div className="pt-2 px-2 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500 font-medium">
+          <span>Built with care by ByteBuild</span>
+          <span>v1.0.0</span>
+        </div>
       </div>
     </aside>
   );

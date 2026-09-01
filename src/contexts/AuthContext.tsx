@@ -13,6 +13,7 @@ import {
 import { UserProfile } from '../types';
 import { auth, googleProvider, APP_DOMAIN } from '../lib/firebase';
 import { firebaseSync } from '../services/firebaseSync';
+import { getCurrentAcademicYear } from '../utils/academicYear';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -43,11 +44,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     getRedirectResult(auth)
       .then((result) => {
         if (result?.user) {
-          console.info('Redirect sign-in completed for:', result.user.email);
+          // Redirect sign-in completed
         }
       })
-      .catch((err) => {
-        console.warn('Redirect sign-in notice:', err);
+      .catch(() => {
+        // Redirect sign-in caught
       });
   }, []);
 
@@ -67,13 +68,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           } else {
             const initialProfile: UserProfile = {
               id: userId,
-              name: fbUser.displayName || 'Anita Sharma',
+              name: fbUser.displayName || 'Teacher',
               email: fbUser.email || 'teacher@school.com',
               avatarUrl: fbUser.photoURL || undefined,
               school: 'Delhi Public School',
               schoolName: 'Delhi Public School',
               subjects: ['Science', 'Mathematics'],
-              academicYear: '2025 - 2026',
+              academicYear: getCurrentAcademicYear(),
               domain: APP_DOMAIN,
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
@@ -84,8 +85,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             // Seed starter classroom for instant testing if new account
             await firebaseSync.seedStarterDataForNewTeacher(userId, initialProfile.name);
           }
-        } catch (err) {
-          console.error('Error synchronizing teacher profile:', err);
+        } catch {
           const fallbackProfile: UserProfile = {
             id: userId,
             name: fbUser.displayName || 'Teacher',
@@ -120,7 +120,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       school: 'Delhi Public School',
       schoolName: 'Delhi Public School',
       subjects: ['Science', 'Mathematics'],
-      academicYear: '2025 - 2026',
+      academicYear: getCurrentAcademicYear(),
       domain: APP_DOMAIN,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -135,7 +135,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (popupErr: any) {
-      console.warn('signInWithPopup notice:', popupErr);
       const isPopupBlocked =
         popupErr.code === 'auth/popup-blocked' ||
         popupErr.code === 'auth/cancelled-popup-request' ||
@@ -143,13 +142,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         popupErr.message?.includes('popup');
 
       if (isPopupBlocked) {
-        try {
-          await signInWithRedirect(auth, googleProvider);
-          return;
-        } catch (redirectErr) {
-          console.error('signInWithRedirect failed as well:', redirectErr);
-          throw popupErr;
-        }
+        await signInWithRedirect(auth, googleProvider);
+        return;
       }
       throw popupErr;
     }

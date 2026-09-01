@@ -20,6 +20,8 @@ import { Student, CheckingStatus, ClassItem } from '../types';
 import { firebaseSync } from '../services/firebaseSync';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { sessionRecovery } from '../services/sessionRecovery';
+import { haptics } from '../services/haptics';
 
 export const QuickCheckingList: React.FC = () => {
   const { classId } = useParams<{ classId: string }>();
@@ -47,11 +49,18 @@ export const QuickCheckingList: React.FC = () => {
         setClassItem(res.classItem);
         setStudents(res.students);
 
+        const draft = sessionRecovery.getDraft(classId);
+
         const initial: Record<string, CheckingStatus> = {};
         res.students.forEach((s) => {
-          initial[s.id] = s.lastCheckingStatus || 'COMPLETE';
+          const draftMatch = draft?.records?.find((r) => r.studentId === s.id);
+          initial[s.id] = (draftMatch?.status as CheckingStatus) || s.lastCheckingStatus || 'COMPLETE';
         });
         setRecords(initial);
+
+        if (draft && draft.records && draft.records.length > 0) {
+          showToast('Restored your in-progress quick check session', 'info');
+        }
       } catch (err) {
         console.error('Failed to load class', err);
         setError(true);
@@ -62,7 +71,28 @@ export const QuickCheckingList: React.FC = () => {
     load();
   }, [classId, user?.id]);
 
+  // Auto-save draft on state change
+  useEffect(() => {
+    if (!classId || !classItem || students.length === 0) return;
+    const draftRecords = students.map((s) => ({
+      studentId: s.id,
+      studentName: s.name,
+      rollNumber: s.rollNumber,
+      status: records[s.id] || 'COMPLETE',
+      remarks: '',
+    }));
+    sessionRecovery.saveDraft(
+      classId,
+      classItem.name,
+      classItem.subject,
+      0,
+      draftRecords,
+      'quick'
+    );
+  }, [records, classId, classItem, students]);
+
   const setStatus = (studentId: string, status: CheckingStatus) => {
+    haptics.light();
     setRecords((prev) => ({
       ...prev,
       [studentId]: status,
@@ -70,6 +100,7 @@ export const QuickCheckingList: React.FC = () => {
   };
 
   const markAll = (status: CheckingStatus) => {
+    haptics.medium();
     const updated: Record<string, CheckingStatus> = {};
     students.forEach((s) => {
       updated[s.id] = status;
@@ -109,9 +140,13 @@ export const QuickCheckingList: React.FC = () => {
         records: studentRecordsArray,
       });
 
+      sessionRecovery.clearDraft(classItem.id);
+      haptics.success();
+
       showToast('Checking session saved!', 'success');
       navigate(`/check/summary/${res.session.id}`);
     } catch (err: any) {
+      haptics.error();
       showToast(err.message || 'Failed to save session', 'error');
     } finally {
       setSubmitting(false);

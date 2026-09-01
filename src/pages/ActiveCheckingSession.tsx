@@ -23,6 +23,8 @@ import { Student, CheckingStatus, ClassItem } from '../types';
 import { firebaseSync } from '../services/firebaseSync';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { sessionRecovery } from '../services/sessionRecovery';
+import { haptics } from '../services/haptics';
 
 export const ActiveCheckingSession: React.FC = () => {
   const { classId } = useParams<{ classId: string }>();
@@ -64,15 +66,23 @@ export const ActiveCheckingSession: React.FC = () => {
         setClassItem(res.classItem);
         setStudents(res.students);
 
-        // Pre-populate records with any existing status or default
+        // Check for existing saved draft
+        const draft = sessionRecovery.getDraft(classId);
+
         const initialRecords: Record<string, { status: CheckingStatus; remarks: string }> = {};
         res.students.forEach((s) => {
+          const draftMatch = draft?.records?.find((r) => r.studentId === s.id);
           initialRecords[s.id] = {
-            status: s.lastCheckingStatus || 'COMPLETE',
-            remarks: '',
+            status: draftMatch?.status || s.lastCheckingStatus || 'COMPLETE',
+            remarks: draftMatch?.remarks || '',
           };
         });
         setRecords(initialRecords);
+
+        if (draft && typeof draft.currentIndex === 'number' && draft.currentIndex < res.students.length) {
+          setCurrentIndex(draft.currentIndex);
+          showToast('Restored your in-progress checking session', 'info');
+        }
       } catch (err) {
         console.error('Failed to load session:', err);
         setError(true);
@@ -83,6 +93,26 @@ export const ActiveCheckingSession: React.FC = () => {
     loadSession();
   }, [classId, user?.id]);
 
+  // Auto-save draft on change
+  useEffect(() => {
+    if (!classId || !classItem || students.length === 0) return;
+    const draftRecords = students.map((s) => ({
+      studentId: s.id,
+      studentName: s.name,
+      rollNumber: s.rollNumber,
+      status: records[s.id]?.status || 'COMPLETE',
+      remarks: records[s.id]?.remarks || '',
+    }));
+    sessionRecovery.saveDraft(
+      classId,
+      classItem.name,
+      classItem.subject,
+      currentIndex,
+      draftRecords,
+      'card'
+    );
+  }, [records, currentIndex, classId, classItem, students]);
+
   const currentStudent = students[currentIndex];
   const currentRecord = currentStudent
     ? records[currentStudent.id] || { status: 'COMPLETE', remarks: '' }
@@ -90,6 +120,7 @@ export const ActiveCheckingSession: React.FC = () => {
 
   const setStudentStatus = (status: CheckingStatus) => {
     if (!currentStudent) return;
+    haptics.light();
     setRecords((prev) => ({
       ...prev,
       [currentStudent.id]: {
@@ -112,6 +143,7 @@ export const ActiveCheckingSession: React.FC = () => {
 
   const toggleRemarkTag = (tag: string) => {
     if (!currentStudent) return;
+    haptics.light();
     const current = currentRecord.remarks || '';
     if (current.includes(tag)) {
       const updated = current
@@ -165,9 +197,14 @@ export const ActiveCheckingSession: React.FC = () => {
         records: studentRecordsArray,
       });
 
+      // Clear the saved draft since session is successfully committed
+      sessionRecovery.clearDraft(classItem.id);
+      haptics.success();
+
       showToast('Checking session saved successfully!', 'success');
       navigate(`/check/summary/${res.session.id}`);
     } catch (err: any) {
+      haptics.error();
       showToast(err.message || 'Failed to save session', 'error');
     } finally {
       setSubmitting(false);
