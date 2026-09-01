@@ -1,23 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <!-- Left Bookmark Ribbon -->
+  <defs>
+    <linearGradient id="primaryBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0052FF" />
+      <stop offset="100%" stop-color="#0046E5" />
+    </linearGradient>
+    <linearGradient id="foldBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0035B8" />
+      <stop offset="100%" stop-color="#00298C" />
+    </linearGradient>
+  </defs>
+
+  <!-- Left Bookmark Ribbon with curved top and notched bottom -->
   <path
-    d="M120 120C120 111.163 127.163 104 136 104H196C204.837 104 212 111.163 212 120V396C212 401.897 205.187 405.152 200.5 401.4L166 373.8L131.5 401.4C126.813 405.152 120 401.897 120 396V120Z"
-    fill="#003BFB"
+    d="M 56 74 C 56 60.7 66.7 50 80 50 H 152 C 165.3 50 176 60.7 176 74 V 448 C 176 454.8 168.2 458.8 162.6 454.5 L 116 418.5 L 69.4 454.5 C 63.8 458.8 56 454.8 56 448 Z"
+    fill="url(#primaryBlue)"
   />
 
-  <!-- Right Upper Section: Folded Sheet Note -->
+  <!-- Right Upper Section: Folded Sheet with diagonal cut -->
   <path
-    d="M308 120C308 111.163 315.163 104 324 104H354L396 146V152C396 156.418 392.418 160 388 160L308 240V120Z"
-    fill="#003BFB"
-  />
-  <path
-    d="M354 104L396 146H366C359.373 146 354 140.627 354 134V104Z"
-    fill="#002699"
+    d="M 314 74 C 314 60.7 324.7 50 338 50 H 404 L 460 106 V 128 L 314 274 Z"
+    fill="url(#primaryBlue)"
   />
 
-  <!-- Right Lower Section: Checkmark -->
+  <!-- Top-Right Fold Flap (Darker depth fold) -->
   <path
-    d="M236 258C240.686 253.314 248.314 253.314 253 258L294 299C298.686 303.686 306.314 303.686 311 299L387 223C391.686 218.314 399.314 218.314 404 223L405 224C409.686 228.686 409.686 236.314 405 241L311 335C304.75 341.25 294.25 341.25 288 335L224 271C219.314 266.314 219.314 258.686 224 254L236 258Z"
-    fill="#003BFB"
+    d="M 404 50 L 460 106 H 418 C 410.3 106 404 99.7 404 92 V 50 Z"
+    fill="url(#foldBlue)"
+  />
+
+  <!-- Right Lower Section: Bold Checkmark (Checkmark Tick Glyph) -->
+  <path
+    d="M 204 290 C 196.2 282.2 196.2 269.8 204 262 C 211.8 254.2 224.2 254.2 232 262 L 302 332 C 308.2 338.2 318.8 338.2 325 332 L 448 209 C 452 205 456.5 204 460 204 V 270 L 334 396 C 322 408 302 408 290 396 L 204 310 Z"
+    fill="url(#primaryBlue)"
   />
 </svg>

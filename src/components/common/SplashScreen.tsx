@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { CheckSquare } from 'lucide-react';
 
 interface SplashScreenProps {
   onFinish?: () => void;
@@ -41,8 +40,12 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       {/* Center Brand Identity */}
       <div className="flex flex-col items-center text-center px-4 max-w-sm">
         {/* Animated App Icon */}
-        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-blue-600 flex items-center justify-center text-white shadow-2xl shadow-blue-500/40 mb-6 animate-in zoom-in-75 duration-500">
-          <CheckSquare className="w-11 h-11 sm:w-13 sm:h-13" />
+        <div className="w-20 h-20 sm:w-24 sm:h-24 mb-6 flex items-center justify-center animate-in zoom-in-75 duration-500">
+          <img
+            src="/icon.svg"
+            alt="Notebookly"
+            className="w-full h-full object-contain drop-shadow-[0_12px_28px_rgba(0,82,255,0.45)]"
+          />
         </div>
 
         {/* Product Name */}
@@ -60,7 +63,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       <div className="flex flex-col items-center text-center pb-safe-area pb-4">
         <div className="w-8 h-1 bg-slate-800 rounded-full mb-4" />
         <p className="text-xs font-semibold text-slate-400 tracking-wide">
-          Built with purpose by{' '}
+          Built with care by{' '}
           <span className="text-blue-400 font-bold">ByteBuild</span>
         </p>
       </div>
