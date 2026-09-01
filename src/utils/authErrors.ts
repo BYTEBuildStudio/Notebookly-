@@ -18,12 +18,21 @@ export function getFriendlyAuthErrorMessage(error: any): string {
     case 'auth/wrong-password':
     case 'auth/invalid-login-credentials':
       return 'Invalid email or password.';
+    case 'auth/operation-not-allowed':
+    case 'auth/admin-restricted-operation':
+      return 'Email/Password sign-up is not enabled in Firebase Console. Please click "Continue with Google" or enable Email/Password in your Firebase Console (Authentication > Sign-in method).';
+    case 'auth/unauthorized-domain':
+      return 'This app domain is not authorized in Firebase Auth. Please click "Continue with Google" or add the domain to authorized domains in Firebase Console.';
     case 'auth/email-already-in-use':
-      return 'This email is already registered.';
+      return 'An account with this email already exists. Please log in instead.';
     case 'auth/weak-password':
-      return 'Your password is too weak.';
+      return 'Your password is too weak. Please use at least 6 characters.';
     case 'auth/invalid-email':
       return 'Please enter a valid email address.';
+    case 'auth/missing-email':
+      return 'Please provide an email address.';
+    case 'auth/missing-password':
+      return 'Please provide a password.';
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
       return 'Google sign-in was cancelled.';

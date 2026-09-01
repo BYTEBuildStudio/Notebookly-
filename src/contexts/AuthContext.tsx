@@ -5,6 +5,7 @@ import {
   getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  updateProfile as updateFbProfile,
   sendPasswordResetEmail,
   signOut as fbSignOut,
   onAuthStateChanged,
@@ -113,10 +114,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signUp = async (name: string, email: string, password: string) => {
     const cred = await createUserWithEmailAndPassword(auth, email, password);
     const userId = cred.user.uid;
+    try {
+      await updateFbProfile(cred.user, { displayName: name });
+    } catch {
+      // non-fatal
+    }
     const newProfile: UserProfile = {
       id: userId,
-      name,
-      email,
+      name: name || 'Teacher',
+      email: email || cred.user.email || 'teacher@school.com',
       school: 'Delhi Public School',
       schoolName: 'Delhi Public School',
       subjects: ['Science', 'Mathematics'],
@@ -126,7 +132,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       updatedAt: new Date().toISOString(),
     };
     await firebaseSync.saveUserProfile(newProfile);
-    await firebaseSync.seedStarterDataForNewTeacher(userId, name);
+    await firebaseSync.seedStarterDataForNewTeacher(userId, newProfile.name);
     setUser(newProfile);
     setToken(userId);
   };
