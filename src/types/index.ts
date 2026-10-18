@@ -23,6 +23,7 @@ export interface UserProfile {
   createdAt: string;
   updatedAt: string;
   preferences?: UserPreferences;
+  isDemoMode?: boolean;
 }
 
 export interface ClassItem {

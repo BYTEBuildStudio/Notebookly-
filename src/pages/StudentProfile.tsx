@@ -67,7 +67,7 @@ export const StudentProfile: React.FC = () => {
     try {
       await firebaseSync.deleteStudent(id);
       showToast('Student deleted successfully', 'success');
-      navigate(-1);
+      navigate('/students', { replace: true });
     } catch (err: any) {
       showToast(err.message || 'Failed to delete student', 'error');
     } finally {

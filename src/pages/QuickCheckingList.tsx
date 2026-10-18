@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Sparkles,
   ArrowLeft,
+  Users,
 } from 'lucide-react';
 import { TopBar } from '../components/layout/TopBar';
 import { Card } from '../components/common/Card';
@@ -49,7 +50,7 @@ export const QuickCheckingList: React.FC = () => {
         setClassItem(res.classItem);
         setStudents(res.students);
 
-        const draft = sessionRecovery.getDraft(classId);
+        const draft = user?.id ? sessionRecovery.getDraft(user.id, classId) : null;
 
         const initial: Record<string, CheckingStatus> = {};
         res.students.forEach((s) => {
@@ -71,9 +72,9 @@ export const QuickCheckingList: React.FC = () => {
     load();
   }, [classId, user?.id]);
 
-  // Auto-save draft on state change
+  // Auto-save draft on state change scoped to current teacher
   useEffect(() => {
-    if (!classId || !classItem || students.length === 0) return;
+    if (!classId || !classItem || students.length === 0 || !user?.id) return;
     const draftRecords = students.map((s) => ({
       studentId: s.id,
       studentName: s.name,
@@ -82,6 +83,7 @@ export const QuickCheckingList: React.FC = () => {
       remarks: '',
     }));
     sessionRecovery.saveDraft(
+      user.id,
       classId,
       classItem.name,
       classItem.subject,
@@ -89,7 +91,7 @@ export const QuickCheckingList: React.FC = () => {
       draftRecords,
       'quick'
     );
-  }, [records, classId, classItem, students]);
+  }, [records, classId, classItem, students, user?.id]);
 
   const setStatus = (studentId: string, status: CheckingStatus) => {
     haptics.light();
@@ -140,7 +142,9 @@ export const QuickCheckingList: React.FC = () => {
         records: studentRecordsArray,
       });
 
-      sessionRecovery.clearDraft(classItem.id);
+      if (user?.id) {
+        sessionRecovery.clearDraft(user.id, classItem.id);
+      }
       haptics.success();
 
       showToast('Checking session saved!', 'success');
@@ -164,6 +168,7 @@ export const QuickCheckingList: React.FC = () => {
           <Button
             size="sm"
             variant="success"
+            disabled={students.length === 0}
             onClick={() => setShowFinishConfirm(true)}
             leftIcon={<Check className="w-4 h-4" />}
           >
@@ -207,6 +212,34 @@ export const QuickCheckingList: React.FC = () => {
           </div>
         ) : error ? (
           <ErrorState onRetry={() => window.location.reload()} />
+        ) : students.length === 0 ? (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center max-w-md mx-auto bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+            <div className="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-4">
+              <Users className="w-7 h-7" />
+            </div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              No Students in {classItem?.name || 'Class'}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+              Add students manually or scan a student attendance register with AI before starting rapid checking.
+            </p>
+            <div className="flex gap-2.5 mt-5">
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => navigate(`/students/add?classId=${classId}`)}
+              >
+                Add Student
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => navigate(`/scanner?targetClassId=${classId}`)}
+              >
+                Scan Register
+              </Button>
+            </div>
+          </div>
         ) : (
           <div className="space-y-2">
             {students.map((student, idx) => {

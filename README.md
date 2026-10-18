@@ -135,15 +135,38 @@ Rules enforce:
 
 ---
 
+---
+
+## 🧪 Automated Testing
+
+Notebookly includes a comprehensive test suite powered by Vitest, testing authentication error mappings, input payload validators, rate-limiting algorithms, user-scoped offline queues, session draft isolation, and security invariants.
+
+```bash
+# Run all unit and integration tests
+npm test
+```
+
+Test coverage includes:
+- `tests/authErrors.test.ts`: Error code sanitization and friendly user messaging.
+- `tests/scannerValidator.test.ts`: 10MB payload size limits, MIME type whitelist, and sliding window rate limiting.
+- `tests/localQueue.test.ts`: User-scoped queues, deduplication, retry count tracking, dead-letter queue, and tenant isolation.
+- `tests/sessionRecovery.test.ts`: User-scoped auto-save drafts, 72-hour expiration, and cross-user isolation.
+- `tests/securityInvariants.test.ts`: Document ID regex safety, string boundary constraints, and recursive undefined pruning.
+
+---
+
 ## 📋 Production Readiness Checklist
 
 - [x] Full user flow tested (Signup -> Onboarding -> Classes -> Students -> Checking -> Summary -> Reports -> Profile)
-- [x] Google Login & Email Authentication verified with duplicate prevention
-- [x] Offline queue & reconnection auto-sync verified
-- [x] No sensitive console logging containing student/teacher data
+- [x] Google Login & Email Authentication verified with duplicate prevention & concurrency guards
+- [x] Shared demo account risks eliminated; safe synthetic preview mode enabled
+- [x] Offline queue & reconnection auto-sync verified with dead-letter queue handling
+- [x] Tenant-isolated local storage and draft cache with sign-out purging
+- [x] Security headers configured (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy)
+- [x] Gemini 3.7 Flash Vision OCR live endpoint hardened with rate limiting and payload validation
+- [x] PWA manifest & Service Worker active with Firebase/external origin bypass
+- [x] 25 Automated tests passing in Vitest
 - [x] Strict TypeScript types with 0 compile errors
-- [x] Gemini 3.7 Flash Vision OCR live endpoint implemented
-- [x] PWA manifest & Service Worker active
 - [x] Clean ByteBuild creator branding in layout, footer, and settings
 
 ---

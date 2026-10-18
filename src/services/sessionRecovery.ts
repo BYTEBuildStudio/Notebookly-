@@ -9,6 +9,7 @@ export interface CheckingDraftRecord {
 }
 
 export interface CheckingDraftSession {
+  userId: string;
   classId: string;
   className: string;
   subject: string;
@@ -18,10 +19,15 @@ export interface CheckingDraftSession {
   timestamp: number;
 }
 
-const STORAGE_PREFIX = 'notebookly_draft_session_';
+const STORAGE_PREFIX = 'notebookly_draft_';
 
 export const sessionRecovery = {
+  getDraftKey(userId: string, classId: string): string {
+    return `${STORAGE_PREFIX}${userId}_${classId}`;
+  },
+
   saveDraft(
+    userId: string,
     classId: string,
     className: string,
     subject: string,
@@ -29,8 +35,11 @@ export const sessionRecovery = {
     records: CheckingDraftRecord[],
     mode: 'card' | 'quick' = 'card'
   ): void {
+    if (!userId || !classId) return;
+
     try {
       const draft: CheckingDraftSession = {
+        userId,
         classId,
         className,
         subject,
@@ -39,20 +48,29 @@ export const sessionRecovery = {
         mode,
         timestamp: Date.now(),
       };
-      localStorage.setItem(`${STORAGE_PREFIX}${classId}`, JSON.stringify(draft));
+      localStorage.setItem(this.getDraftKey(userId, classId), JSON.stringify(draft));
     } catch (e) {
       console.warn('Failed to save session draft:', e);
     }
   },
 
-  getDraft(classId: string): CheckingDraftSession | null {
+  getDraft(userId: string, classId: string): CheckingDraftSession | null {
+    if (!userId || !classId) return null;
+
     try {
-      const raw = localStorage.getItem(`${STORAGE_PREFIX}${classId}`);
+      const key = this.getDraftKey(userId, classId);
+      const raw = localStorage.getItem(key);
       if (!raw) return null;
+
       const parsed = JSON.parse(raw) as CheckingDraftSession;
+      // Validate ownership
+      if (parsed.userId && parsed.userId !== userId) {
+        return null;
+      }
+
       // Expire draft after 72 hours
       if (Date.now() - parsed.timestamp > 72 * 60 * 60 * 1000) {
-        localStorage.removeItem(`${STORAGE_PREFIX}${classId}`);
+        localStorage.removeItem(key);
         return null;
       }
       return parsed;
@@ -61,16 +79,19 @@ export const sessionRecovery = {
     }
   },
 
-  getAllDrafts(): CheckingDraftSession[] {
+  getAllDrafts(userId: string): CheckingDraftSession[] {
+    if (!userId) return [];
     const drafts: CheckingDraftSession[] = [];
+    const userPrefix = `${STORAGE_PREFIX}${userId}_`;
+
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (key && key.startsWith(STORAGE_PREFIX)) {
+        if (key && key.startsWith(userPrefix)) {
           const raw = localStorage.getItem(key);
           if (raw) {
             const parsed = JSON.parse(raw) as CheckingDraftSession;
-            if (Date.now() - parsed.timestamp <= 72 * 60 * 60 * 1000) {
+            if (parsed.userId === userId && Date.now() - parsed.timestamp <= 72 * 60 * 60 * 1000) {
               drafts.push(parsed);
             }
           }
@@ -82,11 +103,40 @@ export const sessionRecovery = {
     return drafts;
   },
 
-  clearDraft(classId: string): void {
+  clearDraft(userId: string, classId: string): void {
+    if (!userId || !classId) return;
     try {
-      localStorage.removeItem(`${STORAGE_PREFIX}${classId}`);
+      localStorage.removeItem(this.getDraftKey(userId, classId));
     } catch (e) {
       console.warn('Failed to clear draft:', e);
+    }
+  },
+
+  clearAllUserDrafts(userId: string): void {
+    if (!userId) return;
+    try {
+      const userPrefix = `${STORAGE_PREFIX}${userId}_`;
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith(userPrefix)) {
+          localStorage.removeItem(key);
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to clear all drafts for user:', e);
+    }
+  },
+
+  purgeUnscopedDrafts(): void {
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('notebookly_draft_session_')) {
+          localStorage.removeItem(key);
+        }
+      }
+    } catch (e) {
+      console.warn('Failed purging legacy drafts:', e);
     }
   },
 };

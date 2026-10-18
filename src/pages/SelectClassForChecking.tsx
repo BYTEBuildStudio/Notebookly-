@@ -5,6 +5,7 @@ import { TopBar } from '../components/layout/TopBar';
 import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
 import { Skeleton } from '../components/common/Skeleton';
+import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { ClassItem } from '../types';
 import { firebaseSync } from '../services/firebaseSync';
@@ -70,6 +71,14 @@ export const SelectClassForChecking: React.FC = () => {
           </div>
         ) : error ? (
           <ErrorState onRetry={() => window.location.reload()} />
+        ) : classes.length === 0 ? (
+          <EmptyState
+            type="classes"
+            title="No classes available"
+            description="Create your first classroom before starting a notebook checking session."
+            actionLabel="Add Class"
+            onAction={() => navigate('/classes/add')}
+          />
         ) : (
           <>
             {/* Class Cards */}

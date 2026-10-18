@@ -1,4 +1,4 @@
-const CACHE_NAME = 'notebookly-v3';
+const CACHE_NAME = 'notebookly-v4';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -9,7 +9,7 @@ const STATIC_ASSETS = [
   '/icon-512.png',
   '/icon-maskable-512.png',
   '/apple-touch-icon.png',
-  '/favicon.png'
+  '/favicon.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -37,12 +37,42 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Pass API requests through with network-first and fallback message
-  if (event.request.url.includes('/api/')) {
+  // Only process standard GET requests
+  if (event.request.method !== 'GET') {
+    return;
+  }
+
+  let url;
+  try {
+    url = new URL(event.request.url);
+  } catch {
+    return;
+  }
+
+  // Bypass all external requests, Firebase Auth, Cloud Firestore, and Google APIs
+  // Allow them to hit the network directly to prevent auth and stream desynchronization
+  if (
+    url.origin !== self.location.origin ||
+    url.hostname.includes('firebase') ||
+    url.hostname.includes('firestore.googleapis.com') ||
+    url.hostname.includes('identitytoolkit') ||
+    url.hostname.includes('securetoken') ||
+    url.hostname.includes('googleapis.com') ||
+    url.protocol.startsWith('chrome-extension')
+  ) {
+    return;
+  }
+
+  // Pass internal API requests through with network-first and structured offline fallback
+  if (url.pathname.startsWith('/api/')) {
     event.respondWith(
       fetch(event.request).catch(() => {
         return new Response(
-          JSON.stringify({ error: 'Network unavailable. Running offline.', offline: true }),
+          JSON.stringify({
+            success: false,
+            error: 'Network connection unavailable. Operating in offline mode.',
+            offline: true,
+          }),
           { status: 503, headers: { 'Content-Type': 'application/json' } }
         );
       })
@@ -50,7 +80,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Handle page navigation requests with offline fallback
+  // Handle SPA page navigation requests with offline fallback
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
@@ -78,12 +108,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static assets
+  // Stale-while-revalidate for local origin static assets
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const fetchPromise = fetch(event.request)
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+          if (
+            networkResponse &&
+            networkResponse.status === 200 &&
+            networkResponse.type === 'basic'
+          ) {
             const responseToCache = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
               cache.put(event.request, responseToCache);
@@ -97,4 +131,3 @@ self.addEventListener('fetch', (event) => {
     })
   );
 });
-

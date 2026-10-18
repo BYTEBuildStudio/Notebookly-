@@ -6,7 +6,7 @@ import rawFirebaseConfig from '../../firebase-applet-config.json';
 export const APP_DOMAIN = 'notebooklyv1.vercel.app';
 
 // Allow environment variable overrides for custom production deployment (e.g. Vercel)
-const activeFirebaseConfig = {
+export const firebaseConfig = {
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || rawFirebaseConfig.projectId,
   appId: import.meta.env.VITE_FIREBASE_APP_ID || rawFirebaseConfig.appId,
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || rawFirebaseConfig.apiKey,
@@ -17,11 +17,11 @@ const activeFirebaseConfig = {
 };
 
 // Initialize Firebase App
-const app = getApps().length > 0 ? getApp() : initializeApp(activeFirebaseConfig);
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
 // CRITICAL: Bind to configured firestoreDatabaseId
-export const db = activeFirebaseConfig.firestoreDatabaseId && activeFirebaseConfig.firestoreDatabaseId !== '(default)'
-  ? getFirestore(app, activeFirebaseConfig.firestoreDatabaseId)
+export const db = firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
+  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
   : getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
@@ -78,22 +78,11 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error Details: ', errInfo);
+  const errString = JSON.stringify(errInfo);
+  console.error('Firestore Error: ', errString);
+  console.error('Firestore Error Details: ', errString);
 
-  let userFriendlyMessage = 'Database operation failed. Please try again.';
-  if (rawErrorMessage.includes('permission-denied') || rawErrorMessage.includes('Missing or insufficient permissions')) {
-    userFriendlyMessage = 'Permission denied. Please ensure you are logged in.';
-  } else if (rawErrorMessage.includes('not-found')) {
-    userFriendlyMessage = 'The requested resource was not found.';
-  } else if (rawErrorMessage.includes('already-exists')) {
-    userFriendlyMessage = 'This record already exists.';
-  } else if (rawErrorMessage.includes('invalid data') || rawErrorMessage.includes('Unsupported field value')) {
-    userFriendlyMessage = 'Invalid data provided. Please check the form inputs.';
-  } else if (rawErrorMessage && !rawErrorMessage.startsWith('{')) {
-    userFriendlyMessage = rawErrorMessage.replace(/^FirebaseError:\s*/i, '').replace(/^Firebase:\s*/i, '');
-  }
-
-  throw new Error(userFriendlyMessage);
+  throw new Error(errString);
 }
 
 // Connection test on boot as required by Firebase skill

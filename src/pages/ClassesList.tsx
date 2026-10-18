@@ -37,6 +37,7 @@ export const ClassesList: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!user?.id) return;
     fetchClasses();
   }, [user?.id]);
 

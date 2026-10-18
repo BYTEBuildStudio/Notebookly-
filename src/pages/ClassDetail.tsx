@@ -67,6 +67,7 @@ export const ClassDetail: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!user?.id) return;
     fetchDetails();
   }, [id, user?.id]);
 

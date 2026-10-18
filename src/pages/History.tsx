@@ -66,6 +66,7 @@ export const History: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!user?.id) return;
     fetchData();
   }, [selectedClassId, user?.id]);
 

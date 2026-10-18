@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { GoogleGenAI, Type } from '@google/genai';
+import { checkRateLimit, validateImagePayload } from '../../src/utils/scannerValidator';
 
 let aiClient: GoogleGenAI | null = null;
 function getGeminiClient(): GoogleGenAI {
@@ -29,22 +30,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ success: false, error: 'Method not allowed' });
   }
 
-  try {
-    const { imageBase64 } = req.body || {};
+  // Security Headers
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
 
-    if (!imageBase64 || typeof imageBase64 !== 'string') {
+  try {
+    // 1. Rate limiting by IP
+    const clientIp =
+      (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
+      req.socket.remoteAddress ||
+      'unknown-client';
+
+    const rateCheck = checkRateLimit(clientIp, 25, 10 * 60 * 1000);
+    if (!rateCheck.allowed) {
+      res.setHeader('Retry-After', rateCheck.retryAfterSeconds);
+      return res.status(429).json({
+        success: false,
+        error: `Too many requests. Please wait ${rateCheck.retryAfterSeconds} seconds before scanning again.`,
+      });
+    }
+
+    // 2. Input validation
+    const { imageBase64 } = req.body || {};
+    const validation = validateImagePayload(imageBase64);
+    if (!validation.valid || !validation.mimeType || !validation.base64Data) {
       return res.status(400).json({
         success: false,
-        error: 'Please provide a valid base64 image of the attendance register.',
+        error: validation.error || 'Please provide a valid image of the attendance register.',
       });
     }
 
     const ai = getGeminiClient();
-
-    // Parse mime type and clean base64 data
-    const mimeMatch = imageBase64.match(/^data:([^;]+);base64,/);
-    const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
-    const base64Data = imageBase64.replace(/^data:[^;]+;base64,/, '');
 
     const prompt = `
 You are an expert classroom document and attendance register OCR extraction assistant.
@@ -64,8 +81,8 @@ Carefully extract all student roll numbers and names.
           parts: [
             {
               inlineData: {
-                mimeType,
-                data: base64Data,
+                mimeType: validation.mimeType,
+                data: validation.base64Data,
               },
             },
             { text: prompt },
@@ -123,9 +140,10 @@ Carefully extract all student roll numbers and names.
       detectedCount: students.length,
     });
   } catch (err: any) {
+    console.error('Serverless OCR error caught:', err?.message || err);
     return res.status(500).json({
       success: false,
-      error: err.message || 'Failed to process document with Vision AI.',
+      error: 'Failed to process document with Vision AI. Please ensure the register image is clearly legible and try again.',
     });
   }
 }

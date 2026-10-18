@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../lib/firebase';
 import { localQueue } from '../services/localQueue';
 import { firebaseSync } from '../services/firebaseSync';
 
@@ -18,27 +20,58 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
-  const [pendingCount, setPendingCount] = useState<number>(localQueue.getPendingCount());
+  const [currentUserId, setCurrentUserId] = useState<string | null>(auth.currentUser?.uid || null);
+  const [pendingCount, setPendingCount] = useState<number>(() =>
+    auth.currentUser?.uid ? localQueue.getPendingCount(auth.currentUser.uid) : 0
+  );
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return 'offline';
-    return localQueue.getPendingCount() > 0 ? 'pending' : 'synced';
+    return (auth.currentUser?.uid ? localQueue.getPendingCount(auth.currentUser.uid) : 0) > 0
+      ? 'pending'
+      : 'synced';
   });
+
+  // Track auth state to scope queue metrics
+  useEffect(() => {
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      const uid = user?.uid || null;
+      setCurrentUserId(uid);
+      if (uid) {
+        const count = localQueue.getPendingCount(uid);
+        setPendingCount(count);
+        if (!navigator.onLine) {
+          setSyncStatus('offline');
+        } else if (count > 0) {
+          setSyncStatus('pending');
+        } else {
+          setSyncStatus('synced');
+        }
+      } else {
+        setPendingCount(0);
+        setSyncStatus('synced');
+      }
+    });
+
+    return () => unsubscribeAuth();
+  }, []);
 
   // Keep pending count in sync with local queue
   useEffect(() => {
-    const unsubscribe = localQueue.subscribe((count) => {
-      setPendingCount(count);
+    const unsubscribe = localQueue.subscribe((count, uid) => {
+      if (!currentUserId || (uid && uid !== currentUserId)) return;
+      const userCount = localQueue.getPendingCount(currentUserId);
+      setPendingCount(userCount);
       if (!navigator.onLine) {
         setSyncStatus('offline');
-      } else if (count > 0 && syncStatus !== 'syncing') {
+      } else if (userCount > 0 && syncStatus !== 'syncing') {
         setSyncStatus('pending');
-      } else if (count === 0 && syncStatus !== 'syncing') {
+      } else if (userCount === 0 && syncStatus !== 'syncing') {
         setSyncStatus('synced');
       }
     });
 
     return () => unsubscribe();
-  }, [syncStatus]);
+  }, [currentUserId, syncStatus]);
 
   const processSyncQueue = useCallback(async () => {
     if (!navigator.onLine) {
@@ -46,7 +79,13 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return;
     }
 
-    const queue = localQueue.getQueue();
+    const uid = currentUserId || auth.currentUser?.uid;
+    if (!uid) {
+      setSyncStatus('synced');
+      return;
+    }
+
+    const queue = localQueue.getQueue(uid).filter((a) => a.status !== 'dead_letter');
     if (queue.length === 0) {
       setSyncStatus('synced');
       return;
@@ -56,18 +95,43 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     let hasErrors = false;
     for (const action of queue) {
+      // Strict tenant isolation: do not attempt to process mutations belonging to other users
+      if (action.userId !== uid) {
+        continue;
+      }
+
       try {
         await firebaseSync.processQueuedAction(action);
-        localQueue.remove(action.id);
-      } catch (err) {
+        localQueue.remove(action.id, uid);
+      } catch (err: any) {
         console.error(`Failed to process queued action ${action.id}:`, err);
-        action.retryCount = (action.retryCount || 0) + 1;
-        // If failed too many times, leave in queue but mark failure
+        const errorMsg = err?.message || String(err);
+        const isPermissionDenied =
+          errorMsg.includes('permission-denied') ||
+          errorMsg.includes('Missing or insufficient permissions');
+        const nextRetry = (action.retryCount || 0) + 1;
+
+        if (isPermissionDenied || nextRetry >= 5) {
+          // Terminal failure: Move to dead-letter queue to prevent infinite blocking loop
+          localQueue.deadLetter(
+            uid,
+            action.id,
+            isPermissionDenied
+              ? 'Permission denied by security rules'
+              : `Exceeded max retries (5): ${errorMsg}`
+          );
+        } else {
+          localQueue.updateAction(uid, action.id, {
+            retryCount: nextRetry,
+            lastError: errorMsg,
+            lastAttemptAt: Date.now(),
+          });
+        }
         hasErrors = true;
       }
     }
 
-    const remaining = localQueue.getPendingCount();
+    const remaining = localQueue.getPendingCount(uid);
     setPendingCount(remaining);
 
     if (remaining === 0) {
@@ -77,12 +141,14 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } else {
       setSyncStatus('pending');
     }
-  }, []);
+  }, [currentUserId]);
 
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      processSyncQueue();
+      if (currentUserId) {
+        processSyncQueue();
+      }
     };
 
     const handleOffline = () => {
@@ -94,7 +160,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     window.addEventListener('offline', handleOffline);
 
     // Initial check on mount if online and have pending
-    if (navigator.onLine && localQueue.getPendingCount() > 0) {
+    if (navigator.onLine && currentUserId && localQueue.getPendingCount(currentUserId) > 0) {
       processSyncQueue();
     }
 
@@ -102,7 +168,7 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [processSyncQueue]);
+  }, [currentUserId, processSyncQueue]);
 
   let syncMessage = 'All changes synced';
   if (!isOnline) {

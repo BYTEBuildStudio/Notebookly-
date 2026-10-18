@@ -51,7 +51,11 @@ export function getFriendlyAuthErrorMessage(error: any): string {
           return getFriendlyAuthErrorMessage({ code: match[1] });
         }
       }
-      return 'Something went wrong. Please try again.';
+      if (message && !message.includes('[object Object]')) {
+        // Return cleaned message if available
+        return message.replace(/^Firebase:\s*/, '').replace(/\s*\([^)]*\)\.?$/, '');
+      }
+      return 'Something went wrong. Please check your internet connection or verify your Firebase setup in the Firebase console.';
   }
 }
 

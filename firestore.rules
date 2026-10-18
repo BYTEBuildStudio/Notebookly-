@@ -7,9 +7,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Connection test document
+    match /test/{docId} {
+      allow read: if true;
+    }
+
     // Helper functions
     function isValidId(id) {
-      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-\\.]+$');
     }
 
     function isSignedIn() {
@@ -33,13 +38,13 @@ service cloud.firestore {
       return data.id is string && data.id == userId
         && data.email is string && data.email.size() > 0 && data.email.size() <= 160
         && data.name is string && data.name.size() > 0 && data.name.size() <= 120
-        && (!('school' in data) || (data.school is string && data.school.size() <= 160))
-        && (!('schoolName' in data) || (data.schoolName is string && data.schoolName.size() <= 160))
-        && (!('subjectSpecialization' in data) || (data.subjectSpecialization is string && data.subjectSpecialization.size() <= 120))
-        && (!('academicYear' in data) || (data.academicYear is string && data.academicYear.size() <= 30))
-        && (!('domain' in data) || (data.domain is string && data.domain.size() <= 120))
-        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 1000))
-        && (!('subjects' in data) || (data.subjects is list && data.subjects.size() <= 30))
+        && (!('school' in data) || data.school == null || (data.school is string && data.school.size() <= 160))
+        && (!('schoolName' in data) || data.schoolName == null || (data.schoolName is string && data.schoolName.size() <= 160))
+        && (!('subjectSpecialization' in data) || data.subjectSpecialization == null || (data.subjectSpecialization is string && data.subjectSpecialization.size() <= 120))
+        && (!('academicYear' in data) || data.academicYear == null || (data.academicYear is string && data.academicYear.size() <= 30))
+        && (!('domain' in data) || data.domain == null || (data.domain is string && data.domain.size() <= 120))
+        && (!('avatarUrl' in data) || data.avatarUrl == null || (data.avatarUrl is string && data.avatarUrl.size() <= 2000))
+        && (!('subjects' in data) || data.subjects == null || (data.subjects is list && data.subjects.size() <= 30))
         && (!('preferences' in data) || data.preferences is map)
         && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 60))
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 60));
@@ -52,10 +57,10 @@ service cloud.firestore {
         && data.name is string && data.name.size() > 0 && data.name.size() <= 100
         && data.subject is string && data.subject.size() > 0 && data.subject.size() <= 100
         && data.academicYear is string && data.academicYear.size() > 0 && data.academicYear.size() <= 30
-        && (!('section' in data) || (data.section is string && data.section.size() <= 30))
-        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
-        && (!('color' in data) || (data.color is string && data.color.size() <= 40))
-        && (!('status' in data) || (data.status in ['active', 'pending', 'archived']))
+        && (!('section' in data) || data.section == null || (data.section is string && data.section.size() <= 30))
+        && (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 500))
+        && (!('color' in data) || data.color == null || (data.color is string && data.color.size() <= 40))
+        && (!('status' in data) || data.status == null || (data.status in ['active', 'pending', 'archived']))
         && (!('studentCount' in data) || (data.studentCount is number && data.studentCount >= 0))
         && (!('completionRate' in data) || (data.completionRate is number && data.completionRate >= 0 && data.completionRate <= 100))
         && (!('checkedPercentage' in data) || (data.checkedPercentage is number && data.checkedPercentage >= 0 && data.checkedPercentage <= 100))
@@ -70,10 +75,10 @@ service cloud.firestore {
         && data.classId is string && isValidId(data.classId)
         && data.name is string && data.name.size() > 0 && data.name.size() <= 120
         && data.rollNumber is string && data.rollNumber.size() > 0 && data.rollNumber.size() <= 40
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
-        && (!('lastCheckingStatus' in data) || (data.lastCheckingStatus in ['COMPLETE', 'INCOMPLETE', 'NOT_SUBMITTED', 'ABSENT']))
-        && (!('lastCheckedDate' in data) || (data.lastCheckedDate is string && data.lastCheckedDate.size() <= 60))
-        && (!('lastCheckingDate' in data) || (data.lastCheckingDate is string && data.lastCheckingDate.size() <= 60))
+        && (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 500))
+        && (!('lastCheckingStatus' in data) || data.lastCheckingStatus == null || data.lastCheckingStatus == '' || (data.lastCheckingStatus in ['COMPLETE', 'INCOMPLETE', 'NOT_SUBMITTED', 'ABSENT']))
+        && (!('lastCheckedDate' in data) || data.lastCheckedDate == null || (data.lastCheckedDate is string && data.lastCheckedDate.size() <= 60))
+        && (!('lastCheckingDate' in data) || data.lastCheckingDate == null || (data.lastCheckingDate is string && data.lastCheckingDate.size() <= 60))
         && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 60))
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 60));
     }
@@ -86,8 +91,8 @@ service cloud.firestore {
         && data.className is string && data.className.size() > 0 && data.className.size() <= 100
         && data.date is string && data.date.size() > 0 && data.date.size() <= 60
         && data.records is list && data.records.size() <= 500
-        && (!('subject' in data) || (data.subject is string && data.subject.size() <= 100))
-        && (!('title' in data) || (data.title is string && data.title.size() <= 150))
+        && (!('subject' in data) || data.subject == null || (data.subject is string && data.subject.size() <= 100))
+        && (!('title' in data) || data.title == null || (data.title is string && data.title.size() <= 150))
         && (!('totalStudents' in data) || (data.totalStudents is number && data.totalStudents >= 0))
         && (!('completeCount' in data) || (data.completeCount is number && data.completeCount >= 0))
         && (!('incompleteCount' in data) || (data.incompleteCount is number && data.incompleteCount >= 0))
@@ -100,42 +105,38 @@ service cloud.firestore {
 
     // Teacher Profiles Collection
     match /users/{userId} {
-      allow get: if isOwner(userId) && isValidId(userId);
-      allow list: if isSignedIn() && resource.data.id == request.auth.uid;
-      allow create: if isOwner(userId) && isValidId(userId) && isValidUserProfile(incoming(), userId);
-      allow update: if isOwner(userId) && isValidId(userId) && isValidUserProfile(incoming(), userId)
-        && incoming().id == existing().id;
-      allow delete: if isOwner(userId) && isValidId(userId);
+      allow get: if isOwner(userId);
+      allow list: if isSignedIn() && (resource == null || resource.data.id == request.auth.uid);
+      allow create: if isOwner(userId) && isValidUserProfile(incoming(), userId);
+      allow update: if isOwner(userId) && incoming().id == existing().id && isValidUserProfile(incoming(), userId);
+      allow delete: if isOwner(userId);
     }
 
     // Classroom Collection
     match /classes/{classId} {
-      allow get: if isSignedIn() && isValidId(classId) && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid);
       allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && isValidId(classId) && isValidClassItem(incoming());
-      allow update: if isSignedIn() && isValidId(classId) && isValidClassItem(incoming())
-        && incoming().userId == existing().userId && incoming().id == existing().id;
-      allow delete: if isSignedIn() && isValidId(classId) && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid && isValidClassItem(incoming());
+      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && incoming().userId == existing().userId && isValidClassItem(incoming());
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
 
     // Students Collection
     match /students/{studentId} {
-      allow get: if isSignedIn() && isValidId(studentId) && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid);
       allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && isValidId(studentId) && isValidStudent(incoming());
-      allow update: if isSignedIn() && isValidId(studentId) && isValidStudent(incoming())
-        && incoming().userId == existing().userId && incoming().id == existing().id;
-      allow delete: if isSignedIn() && isValidId(studentId) && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid && isValidStudent(incoming());
+      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && incoming().userId == existing().userId && incoming().classId == existing().classId && isValidStudent(incoming());
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
 
     // Checking Sessions Collection
     match /checkingSessions/{sessionId} {
-      allow get: if isSignedIn() && isValidId(sessionId) && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid);
       allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create: if isSignedIn() && isValidId(sessionId) && isValidCheckingSession(incoming());
-      allow update: if isSignedIn() && isValidId(sessionId) && isValidCheckingSession(incoming())
-        && incoming().userId == existing().userId && incoming().id == existing().id;
-      allow delete: if isSignedIn() && isValidId(sessionId) && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid && isValidCheckingSession(incoming());
+      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && incoming().userId == existing().userId && incoming().classId == existing().classId && isValidCheckingSession(incoming());
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
   }
 }

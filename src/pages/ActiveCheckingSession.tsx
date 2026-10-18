@@ -11,6 +11,7 @@ import {
   RotateCcw,
   ListOrdered,
   Sparkles,
+  Users,
 } from 'lucide-react';
 import { TopBar } from '../components/layout/TopBar';
 import { Card } from '../components/common/Card';
@@ -66,8 +67,8 @@ export const ActiveCheckingSession: React.FC = () => {
         setClassItem(res.classItem);
         setStudents(res.students);
 
-        // Check for existing saved draft
-        const draft = sessionRecovery.getDraft(classId);
+        // Check for existing saved draft scoped to current user
+        const draft = user?.id ? sessionRecovery.getDraft(user.id, classId) : null;
 
         const initialRecords: Record<string, { status: CheckingStatus; remarks: string }> = {};
         res.students.forEach((s) => {
@@ -93,9 +94,9 @@ export const ActiveCheckingSession: React.FC = () => {
     loadSession();
   }, [classId, user?.id]);
 
-  // Auto-save draft on change
+  // Auto-save draft on change scoped to current teacher
   useEffect(() => {
-    if (!classId || !classItem || students.length === 0) return;
+    if (!classId || !classItem || students.length === 0 || !user?.id) return;
     const draftRecords = students.map((s) => ({
       studentId: s.id,
       studentName: s.name,
@@ -104,6 +105,7 @@ export const ActiveCheckingSession: React.FC = () => {
       remarks: records[s.id]?.remarks || '',
     }));
     sessionRecovery.saveDraft(
+      user.id,
       classId,
       classItem.name,
       classItem.subject,
@@ -111,7 +113,7 @@ export const ActiveCheckingSession: React.FC = () => {
       draftRecords,
       'card'
     );
-  }, [records, currentIndex, classId, classItem, students]);
+  }, [records, currentIndex, classId, classItem, students, user?.id]);
 
   const currentStudent = students[currentIndex];
   const currentRecord = currentStudent
@@ -198,7 +200,9 @@ export const ActiveCheckingSession: React.FC = () => {
       });
 
       // Clear the saved draft since session is successfully committed
-      sessionRecovery.clearDraft(classItem.id);
+      if (user?.id) {
+        sessionRecovery.clearDraft(user.id, classItem.id);
+      }
       haptics.success();
 
       showToast('Checking session saved successfully!', 'success');
@@ -249,7 +253,39 @@ export const ActiveCheckingSession: React.FC = () => {
             <Skeleton className="h-3 w-full rounded-full" />
             <Skeleton className="h-96 w-full rounded-2xl" />
           </div>
-        ) : error || !currentStudent ? (
+        ) : error ? (
+          <ErrorState onRetry={() => window.location.reload()} />
+        ) : students.length === 0 ? (
+          <div className="flex-1 flex flex-col items-center justify-center p-6 text-center max-w-md mx-auto my-auto">
+            <div className="w-16 h-16 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-4 shadow-2xs">
+              <Users className="w-8 h-8" />
+            </div>
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              No Students in {classItem?.name || 'this class'}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
+              Add students manually or scan a student register with the AI scanner before starting a notebook checking session.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 mt-6 w-full">
+              <Button
+                variant="primary"
+                size="sm"
+                className="flex-1"
+                onClick={() => navigate(`/students/add?classId=${classId}`)}
+              >
+                Add Student
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="flex-1"
+                onClick={() => navigate(`/scanner?targetClassId=${classId}`)}
+              >
+                Scan Register
+              </Button>
+            </div>
+          </div>
+        ) : !currentStudent ? (
           <ErrorState onRetry={() => window.location.reload()} />
         ) : (
           <>

@@ -8,7 +8,7 @@ import { getFriendlyAuthErrorMessage } from '../utils/authErrors';
 
 export const CreateAccount: React.FC = () => {
   const navigate = useNavigate();
-  const { signUp, signInWithGoogle, signIn, isAuthenticated } = useAuth();
+  const { signUp, signInWithGoogle, enterDemoMode, isAuthenticated } = useAuth();
   const { showToast } = useToast();
 
   const [name, setName] = useState('');
@@ -17,10 +17,9 @@ export const CreateAccount: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [agreeTerms, setAgreeTerms] = useState(true);
+  const [agreeTerms, setAgreeTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [demoLoading, setDemoLoading] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -91,24 +90,10 @@ export const CreateAccount: React.FC = () => {
     }
   };
 
-  const handleDemoSignUp = async () => {
-    setError('');
-    setDemoLoading(true);
-    try {
-      await signIn('anita.sharma@school.com', 'password123');
-      showToast('Welcome back, Anita Sharma!', 'success');
-      navigate('/dashboard');
-    } catch (err: any) {
-      try {
-        await signUp('Anita Sharma', 'anita.sharma@school.com', 'password123');
-        showToast('Demo teacher account ready!', 'success');
-        navigate('/dashboard');
-      } catch (signupErr: any) {
-        setError(getFriendlyAuthErrorMessage(signupErr));
-      }
-    } finally {
-      setDemoLoading(false);
-    }
+  const handleExploreDemo = () => {
+    enterDemoMode();
+    showToast('Entered offline demo preview mode (synthetic data)', 'info');
+    navigate('/dashboard');
   };
 
   return (
@@ -304,7 +289,7 @@ export const CreateAccount: React.FC = () => {
               size="lg"
               className="w-full mt-3 font-bold shadow-md shadow-blue-600/20"
               loading={loading}
-              disabled={loading || googleLoading || demoLoading}
+              disabled={loading || googleLoading}
               rightIcon={<UserPlus className="w-4 h-4" />}
             >
               Create Account
@@ -329,7 +314,7 @@ export const CreateAccount: React.FC = () => {
               <button
                 type="button"
                 onClick={handleGoogle}
-                disabled={googleLoading || loading || demoLoading}
+                disabled={googleLoading || loading}
                 className="w-full flex items-center justify-center gap-3 py-3 px-4 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 transition-colors shadow-2xs disabled:opacity-60 cursor-pointer"
               >
                 {googleLoading ? (
@@ -359,12 +344,12 @@ export const CreateAccount: React.FC = () => {
 
               <button
                 type="button"
-                onClick={handleDemoSignUp}
-                disabled={loading || googleLoading || demoLoading}
+                onClick={handleExploreDemo}
+                disabled={loading || googleLoading}
                 className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200/60 dark:border-blue-800/60 transition-colors disabled:opacity-60 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>{demoLoading ? 'Starting demo...' : '1-Tap Demo Teacher Sign-in (Anita Sharma)'}</span>
+                <span>Explore Demo Mode (Offline Synthetic Preview)</span>
               </button>
             </div>
           </div>

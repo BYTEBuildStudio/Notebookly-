@@ -8,10 +8,9 @@ import { getFriendlyAuthErrorMessage } from '../utils/authErrors';
 
 export const Welcome: React.FC = () => {
   const navigate = useNavigate();
-  const { signInWithGoogle, signIn, signUp } = useAuth();
+  const { signInWithGoogle, enterDemoMode } = useAuth();
   const { showToast } = useToast();
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [demoLoading, setDemoLoading] = useState(false);
 
   const handleGoogle = async () => {
     setGoogleLoading(true);
@@ -27,23 +26,10 @@ export const Welcome: React.FC = () => {
     }
   };
 
-  const handleDemoSignIn = async () => {
-    setDemoLoading(true);
-    try {
-      await signIn('anita.sharma@school.com', 'password123');
-      showToast('Welcome back, Anita Sharma!', 'success');
-      navigate('/dashboard');
-    } catch (err: any) {
-      try {
-        await signUp('Anita Sharma', 'anita.sharma@school.com', 'password123');
-        showToast('Demo teacher account created!', 'success');
-        navigate('/dashboard');
-      } catch (signupErr: any) {
-        showToast(getFriendlyAuthErrorMessage(signupErr), 'error');
-      }
-    } finally {
-      setDemoLoading(false);
-    }
+  const handleExploreDemo = () => {
+    enterDemoMode();
+    showToast('Entered offline demo preview mode (synthetic data)', 'info');
+    navigate('/dashboard');
   };
 
   return (
@@ -124,8 +110,8 @@ export const Welcome: React.FC = () => {
         <button
           type="button"
           onClick={handleGoogle}
-          disabled={googleLoading || demoLoading}
-          className="w-full flex items-center justify-center gap-3 py-3 px-4 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-2xs disabled:opacity-60"
+          disabled={googleLoading}
+          className="w-full flex items-center justify-center gap-3 py-3 px-4 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-2xs disabled:opacity-60 cursor-pointer"
         >
           {googleLoading ? (
             <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
@@ -152,15 +138,15 @@ export const Welcome: React.FC = () => {
           <span>{googleLoading ? 'Connecting with Google...' : 'Continue with Google'}</span>
         </button>
 
-        {/* 1-Tap Quick Demo */}
+        {/* Offline Synthetic Demo Mode */}
         <button
           type="button"
-          onClick={handleDemoSignIn}
-          disabled={demoLoading || googleLoading}
-          className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200/60 dark:border-blue-800/60 transition-colors disabled:opacity-60"
+          onClick={handleExploreDemo}
+          disabled={googleLoading}
+          className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200/60 dark:border-blue-800/60 transition-colors disabled:opacity-60 cursor-pointer"
         >
           <Sparkles className="w-3.5 h-3.5" />
-          <span>{demoLoading ? 'Starting demo...' : '1-Tap Demo Teacher Sign-in'}</span>
+          <span>Explore Demo Mode (Offline Synthetic Preview)</span>
         </button>
 
         {/* Create Account Link */}

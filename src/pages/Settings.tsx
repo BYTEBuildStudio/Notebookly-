@@ -20,6 +20,9 @@ import { useNetwork } from '../contexts/NetworkContext';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { firebaseSync } from '../services/firebaseSync';
+import { localQueue } from '../services/localQueue';
+import { sessionRecovery } from '../services/sessionRecovery';
+import { firebaseConfig, APP_DOMAIN } from '../lib/firebase';
 
 export const Settings: React.FC = () => {
   const { theme, setTheme } = useTheme();
@@ -162,7 +165,7 @@ export const Settings: React.FC = () => {
           </div>
         </Card>
 
-        {/* Offline & Data Backup */}
+        {/* Cloud & Domain Integration */}
         <Card padding="md" className="space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
             Cloud & Domain Integration
@@ -175,18 +178,32 @@ export const Settings: React.FC = () => {
                   <Database className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                   <span className="font-bold text-slate-900 dark:text-slate-100">Firebase Firestore</span>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
-                  <CheckCircle className="w-3 h-3" /> Connected
-                </span>
+                {!isOnline ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                    Offline
+                  </span>
+                ) : user?.isDemoMode ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                    Demo Mode
+                  </span>
+                ) : user ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
+                    <CheckCircle className="w-3 h-3" /> Connected
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                    Signed Out
+                  </span>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 dark:text-slate-400 pt-1 border-t border-blue-200/40 dark:border-blue-900/40">
                 <div>
                   <span className="text-slate-400 block text-[10px]">Project ID</span>
-                  <span className="font-mono font-medium">versatile-access-1mvz5</span>
+                  <span className="font-mono font-medium truncate block">{firebaseConfig.projectId || 'ai-studio'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px]">Region</span>
-                  <span className="font-mono font-medium">asia-southeast1</span>
+                  <span className="text-slate-400 block text-[10px]">Database ID</span>
+                  <span className="font-mono font-medium truncate block">{firebaseConfig.firestoreDatabaseId || '(default)'}</span>
                 </div>
               </div>
             </div>
@@ -194,7 +211,7 @@ export const Settings: React.FC = () => {
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-xs flex items-center justify-between">
               <div className="space-y-0.5">
                 <p className="font-bold text-slate-900 dark:text-slate-100">Production Domain</p>
-                <p className="text-[11px] font-mono text-blue-600 dark:text-blue-400">notebooklyv1.vercel.app</p>
+                <p className="text-[11px] font-mono text-blue-600 dark:text-blue-400">{APP_DOMAIN}</p>
               </div>
               <span className="text-[10px] px-2 py-0.5 rounded-md font-semibold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
                 Active
@@ -245,6 +262,21 @@ export const Settings: React.FC = () => {
                 <span>Clear PWA Offline Cache</span>
               </div>
               <span className="text-[10px] text-slate-400">Free Cache</span>
+            </button>
+
+            <button
+              onClick={() => {
+                localQueue.purgeUnscopedLegacyCache();
+                sessionRecovery.purgeUnscopedDrafts();
+                showToast('Purged legacy unscoped cache keys', 'success');
+              }}
+              className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5">
+                <Trash2 className="w-4 h-4 text-amber-500" />
+                <span>Purge Unscoped Legacy Data</span>
+              </div>
+              <span className="text-[10px] text-slate-400">Sanitize Storage</span>
             </button>
           </div>
         </Card>

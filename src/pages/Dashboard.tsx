@@ -45,6 +45,7 @@ export const Dashboard: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!user?.id) return;
     fetchDashboardData();
   }, [user?.id]);
 

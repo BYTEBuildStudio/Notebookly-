@@ -27,15 +27,25 @@ export const Profile: React.FC = () => {
   const { user, updateProfile, signOut } = useAuth();
   const { showToast } = useToast();
 
-  const [name, setName] = useState(user?.name || 'Anita Sharma');
-  const [email, setEmail] = useState(user?.email || 'anita.sharma@school.com');
-  const [school, setSchool] = useState(user?.school || 'Greenwood High School');
-  const [subjects, setSubjects] = useState(user?.subjects?.join(', ') || 'Science, Physics, Mathematics');
+  const [name, setName] = useState(user?.name || '');
+  const [email, setEmail] = useState(user?.email || '');
+  const [school, setSchool] = useState(user?.school || user?.schoolName || '');
+  const [subjects, setSubjects] = useState(user?.subjects?.join(', ') || '');
   const [academicYear, setAcademicYear] = useState(user?.academicYear || '2025 - 2026');
 
   const [saving, setSaving] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetting, setResetting] = useState(false);
+
+  React.useEffect(() => {
+    if (user) {
+      if (user.name) setName(user.name);
+      if (user.email) setEmail(user.email);
+      if (user.school || user.schoolName) setSchool(user.school || user.schoolName || '');
+      if (user.subjects?.length) setSubjects(user.subjects.join(', '));
+      if (user.academicYear) setAcademicYear(user.academicYear);
+    }
+  }, [user]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
