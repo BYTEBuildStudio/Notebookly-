@@ -39,9 +39,49 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const DEMO_SESSION_KEY = 'notebookly_demo_mode_active';
+const DEMO_USER_ID = 'synthetic-demo-teacher';
+
+function buildDefaultDemoProfile(): UserProfile {
+  const now = new Date().toISOString();
+  return {
+    id: DEMO_USER_ID,
+    name: 'Demo Teacher (Preview)',
+    email: 'preview.teacher@demo.local',
+    school: 'Demo Public Academy',
+    schoolName: 'Demo Public Academy',
+    subjects: ['Science', 'Mathematics'],
+    academicYear: getCurrentAcademicYear(),
+    domain: APP_DOMAIN,
+    createdAt: now,
+    updatedAt: now,
+    isDemoMode: true,
+  };
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [token, setToken] = useState<string | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(() => {
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(DEMO_SESSION_KEY) === 'true') {
+        firebaseSync.seedSyntheticDemoDataIfEmpty(DEMO_USER_ID);
+        const cached = localQueue.getCachedEntity<UserProfile>(`user_profile_${DEMO_USER_ID}`, DEMO_USER_ID);
+        return cached ? { ...cached, isDemoMode: true } : buildDefaultDemoProfile();
+      }
+    } catch {
+      // Ignore storage access failures
+    }
+    return null;
+  });
+  const [token, setToken] = useState<string | null>(() => {
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(DEMO_SESSION_KEY) === 'true') {
+        return 'synthetic-demo-token';
+      }
+    } catch {
+      // Ignore
+    }
+    return null;
+  });
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -68,6 +108,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setFirebaseUser(fbUser);
 
       if (fbUser) {
+        try {
+          sessionStorage.removeItem(DEMO_SESSION_KEY);
+        } catch {
+          // Ignore
+        }
+
         const userId = fbUser.uid;
         setToken(userId);
 
@@ -205,30 +251,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const enterDemoMode = () => {
-    const demoId = 'synthetic-demo-teacher';
-    const demoProfile: UserProfile = {
-      id: demoId,
-      name: 'Demo Teacher (Preview)',
-      email: 'preview.teacher@demo.local',
-      school: 'Demo Public Academy',
-      schoolName: 'Demo Public Academy',
-      subjects: ['Science', 'Mathematics'],
-      academicYear: getCurrentAcademicYear(),
-      domain: APP_DOMAIN,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      isDemoMode: true,
-    };
-
-    firebaseSync.seedSyntheticDemoDataIfEmpty(demoId);
-    setUser(demoProfile);
+    const demoProfile = buildDefaultDemoProfile();
+    firebaseSync.seedSyntheticDemoDataIfEmpty(DEMO_USER_ID);
+    const existing = localQueue.getCachedEntity<UserProfile>(`user_profile_${DEMO_USER_ID}`, DEMO_USER_ID);
+    const activeProfile = existing ? { ...existing, isDemoMode: true } : demoProfile;
+    localQueue.setCachedEntity(`user_profile_${DEMO_USER_ID}`, activeProfile, DEMO_USER_ID);
+    try {
+      sessionStorage.setItem(DEMO_SESSION_KEY, 'true');
+    } catch {
+      // Ignore
+    }
+    setUser(activeProfile);
     setToken('synthetic-demo-token');
     setLoading(false);
   };
 
   const exitDemoMode = () => {
-    localQueue.clearUserCache('synthetic-demo-teacher');
-    sessionRecovery.clearAllUserDrafts('synthetic-demo-teacher');
+    try {
+      sessionStorage.removeItem(DEMO_SESSION_KEY);
+    } catch {
+      // Ignore
+    }
+    localQueue.clearUserCache(DEMO_USER_ID);
+    sessionRecovery.clearAllUserDrafts(DEMO_USER_ID);
     setUser(null);
     setToken(null);
   };
@@ -262,18 +307,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updateUser = (updated: Partial<UserProfile>) => {
     if (user) {
-      const merged = { ...user, ...updated, domain: APP_DOMAIN };
+      const schoolVal = updated.school ?? updated.schoolName ?? user.school ?? user.schoolName;
+      const merged = {
+        ...user,
+        ...updated,
+        school: schoolVal,
+        schoolName: schoolVal,
+        domain: APP_DOMAIN,
+      };
       setUser(merged);
     }
   };
 
   const updateProfile = async (updated: Partial<UserProfile>) => {
     if (user) {
-      const merged = { ...user, ...updated, domain: APP_DOMAIN };
+      const schoolVal = updated.school ?? updated.schoolName ?? user.school ?? user.schoolName;
+      const merged: UserProfile = {
+        ...user,
+        ...updated,
+        school: schoolVal,
+        schoolName: schoolVal,
+        domain: APP_DOMAIN,
+        updatedAt: new Date().toISOString(),
+      };
       setUser(merged);
-      if (!user.isDemoMode) {
-        await firebaseSync.saveUserProfile(merged);
-      }
+      await firebaseSync.saveUserProfile(merged);
     }
   };
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Sun,
   Moon,
@@ -22,7 +22,14 @@ import { useAuth } from '../contexts/AuthContext';
 import { firebaseSync } from '../services/firebaseSync';
 import { localQueue } from '../services/localQueue';
 import { sessionRecovery } from '../services/sessionRecovery';
-import { firebaseConfig, APP_DOMAIN } from '../lib/firebase';
+import {
+  firebaseConfig,
+  APP_DOMAIN,
+  checkFirestoreConnection,
+  FirestoreConnectionState,
+} from '../lib/firebase';
+import { getCheckingPreferences, saveCheckingPreferences } from '../utils/preferences';
+import { downloadJson } from '../utils/csvExport';
 
 export const Settings: React.FC = () => {
   const { theme, setTheme } = useTheme();
@@ -30,35 +37,33 @@ export const Settings: React.FC = () => {
   const { user } = useAuth();
   const { showToast } = useToast();
 
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [hapticsEnabled, setHapticsEnabled] = useState(true);
+  const [prefs, setPrefs] = useState(() => getCheckingPreferences());
+  const [dbState, setDbState] = useState<FirestoreConnectionState>('checking');
+
+  useEffect(() => {
+    let active = true;
+    checkFirestoreConnection().then((state) => {
+      if (active) setDbState(state);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOnline, user?.id]);
+
+  const handleToggleFeedback = (enabled: boolean) => {
+    setPrefs(saveCheckingPreferences({ feedbackEnabled: enabled }));
+  };
+
+  const handleToggleAutoAdvance = (enabled: boolean) => {
+    setPrefs(saveCheckingPreferences({ autoAdvance: enabled }));
+  };
 
   const handleExportFullDB = async () => {
     try {
-      const [classesRes, studentsRes, historyRes] = await Promise.all([
-        firebaseSync.getClasses(user?.id),
-        firebaseSync.getStudents(undefined, user?.id),
-        firebaseSync.getCheckingSessions(undefined, user?.id),
-      ]);
-
-      const backup = {
-        exportedAt: new Date().toISOString(),
-        version: '1.0.0',
-        classes: classesRes.classes,
-        students: studentsRes.students,
-        checkingSessions: historyRes.sessions,
-      };
-
-      const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(backup, null, 2));
-      const link = document.createElement('a');
-      link.setAttribute('href', dataStr);
-      link.setAttribute('download', `Notebookly_Backup_${Date.now()}.json`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-
+      const backup = await firebaseSync.exportFullDB(user?.id);
+      downloadJson(backup, `Notebookly_Backup_${Date.now()}.json`);
       showToast('Database backup downloaded!', 'success');
-    } catch (err: any) {
+    } catch {
       showToast('Backup export failed', 'error');
     }
   };
@@ -132,17 +137,17 @@ export const Settings: React.FC = () => {
             <div className="flex items-center justify-between p-2 rounded-xl">
               <div>
                 <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                  Audio & Haptic Feedback
+                  Haptic Feedback
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  Subtle sound cues when changing student submission status
+                  Subtle vibration feedback when changing student submission status
                 </p>
               </div>
               <input
                 type="checkbox"
-                checked={soundEnabled}
-                onChange={(e) => setSoundEnabled(e.target.checked)}
-                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300"
+                checked={prefs.feedbackEnabled}
+                onChange={(e) => handleToggleFeedback(e.target.checked)}
+                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer"
               />
             </div>
 
@@ -157,9 +162,9 @@ export const Settings: React.FC = () => {
               </div>
               <input
                 type="checkbox"
-                checked={hapticsEnabled}
-                onChange={(e) => setHapticsEnabled(e.target.checked)}
-                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300"
+                checked={prefs.autoAdvance}
+                onChange={(e) => handleToggleAutoAdvance(e.target.checked)}
+                className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 cursor-pointer"
               />
             </div>
           </div>
@@ -178,7 +183,7 @@ export const Settings: React.FC = () => {
                   <Database className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                   <span className="font-bold text-slate-900 dark:text-slate-100">Firebase Firestore</span>
                 </div>
-                {!isOnline ? (
+                {!isOnline || dbState === 'offline' ? (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                     Offline
                   </span>
@@ -186,9 +191,17 @@ export const Settings: React.FC = () => {
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                     Demo Mode
                   </span>
-                ) : user ? (
+                ) : dbState === 'error' ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                    Connection Error
+                  </span>
+                ) : user && dbState === 'connected' ? (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
                     <CheckCircle className="w-3 h-3" /> Connected
+                  </span>
+                ) : dbState === 'checking' ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                    Checking...
                   </span>
                 ) : (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">

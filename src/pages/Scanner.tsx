@@ -71,10 +71,46 @@ export const Scanner: React.FC = () => {
   };
 
   const handleUseSampleRegister = () => {
-    // High-resolution sample SVG register image
-    const sampleSVG = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400"><rect width="600" height="400" fill="%23f8fafc"/><text x="30" y="50" font-family="sans-serif" font-size="20" font-weight="bold" fill="%230f172a">Class Attendance Register - Class 9-A</text><line x1="30" y1="70" x2="570" y2="70" stroke="%23cbd5e1" stroke-width="2"/><text x="40" y="110" font-family="sans-serif" font-size="14" fill="%23334155">1. Aarav Sharma</text><text x="40" y="150" font-family="sans-serif" font-size="14" fill="%23334155">2. Riya Patel</text><text x="40" y="190" font-family="sans-serif" font-size="14" fill="%23334155">3. Vivaan Mehta</text><text x="40" y="230" font-family="sans-serif" font-size="14" fill="%23334155">4. Ananya Verma</text><text x="40" y="270" font-family="sans-serif" font-size="14" fill="%23334155">5. Rohan Gupta</text><text x="40" y="310" font-family="sans-serif" font-size="14" fill="%23334155">6. Ishita Sen</text></svg>`;
-    setImagePreview(sampleSVG);
-    runOCR(sampleSVG);
+    // Render a crisp raster PNG register via canvas so Gemini Vision receives a valid image/png base64 payload
+    const canvas = document.createElement('canvas');
+    canvas.width = 720;
+    canvas.height = 460;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillText('Class Attendance Register - Class 9-A', 36, 56);
+
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(36, 76);
+      ctx.lineTo(684, 76);
+      ctx.stroke();
+
+      const sampleRows = [
+        '01. Aarav Sharma - Complete',
+        '02. Riya Patel - Neat notes',
+        '03. Vivaan Mehta - Incomplete',
+        '04. Ananya Verma - Good work',
+        '05. Rohan Gupta - Pending',
+        '06. Ishita Sen - Complete',
+      ];
+      ctx.fillStyle = '#1e293b';
+      ctx.font = '18px sans-serif';
+      sampleRows.forEach((row, index) => {
+        ctx.fillText(row, 48, 126 + index * 50);
+      });
+
+      const samplePng = canvas.toDataURL('image/png');
+      setImagePreview(samplePng);
+      runOCR(samplePng);
+    } else {
+      showToast('Unable to generate sample register preview in this browser.', 'error');
+    }
   };
 
   const runOCR = async (imageBase64: string) => {
@@ -128,14 +164,14 @@ export const Scanner: React.FC = () => {
 
     setImporting(true);
     try {
-      // Create each student in the selected class
-      for (const st of validStudents) {
-        await firebaseSync.createStudent({
+      await firebaseSync.createBulkStudents(
+        selectedClassId,
+        validStudents.map((st) => ({
           name: st.name.trim(),
           rollNumber: st.rollNumber.trim(),
-          classId: selectedClassId,
-        });
-      }
+        })),
+        user?.id
+      );
       showToast(`Imported ${validStudents.length} students successfully!`, 'success');
       navigate(`/classes/${selectedClassId}`);
     } catch (err: any) {

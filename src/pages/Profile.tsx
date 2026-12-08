@@ -21,17 +21,19 @@ import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { firebaseSync } from '../services/firebaseSync';
+import { getCurrentAcademicYear, getAcademicYearOptions } from '../utils/academicYear';
 
 export const Profile: React.FC = () => {
   const navigate = useNavigate();
   const { user, updateProfile, signOut } = useAuth();
   const { showToast } = useToast();
+  const academicYearOptions = getAcademicYearOptions();
 
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
   const [school, setSchool] = useState(user?.school || user?.schoolName || '');
   const [subjects, setSubjects] = useState(user?.subjects?.join(', ') || '');
-  const [academicYear, setAcademicYear] = useState(user?.academicYear || '2025 - 2026');
+  const [academicYear, setAcademicYear] = useState(user?.academicYear || getCurrentAcademicYear());
 
   const [saving, setSaving] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -49,12 +51,19 @@ export const Profile: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanName = name.trim();
+    if (!cleanName) {
+      showToast('Full name is required.', 'error');
+      return;
+    }
     setSaving(true);
     try {
+      const cleanSchool = school.trim();
       await updateProfile({
-        name,
-        email,
-        school,
+        name: cleanName,
+        email: user?.email || email.trim(),
+        school: cleanSchool,
+        schoolName: cleanSchool,
         subjects: subjects.split(',').map((s) => s.trim()).filter(Boolean),
         academicYear,
       });
@@ -70,10 +79,8 @@ export const Profile: React.FC = () => {
     setResetting(true);
     try {
       await firebaseSync.resetSeedData(user?.id);
-      showToast('Database reset to clean seed data', 'success');
-      setTimeout(() => {
-        window.location.reload();
-      }, 500);
+      showToast('Workspace reset to clean starter data', 'success');
+      navigate('/dashboard');
     } catch (err: any) {
       showToast(err.message || 'Reset failed', 'error');
     } finally {
@@ -122,12 +129,12 @@ export const Profile: React.FC = () => {
             />
 
             <Input
-              label="Email Address"
+              label="Email Address (Managed by Account Sign-In)"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              readOnly
+              disabled
               leftIcon={<Mail className="w-4 h-4" />}
-              required
             />
 
             <Input
@@ -153,9 +160,11 @@ export const Profile: React.FC = () => {
                 onChange={(e) => setAcademicYear(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm px-3.5 py-2.5 outline-none font-semibold focus:ring-2 focus:ring-blue-500/20"
               >
-                <option value="2025 - 2026">2025 - 2026</option>
-                <option value="2024 - 2025">2024 - 2025</option>
-                <option value="2026 - 2027">2026 - 2027</option>
+                {academicYearOptions.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -191,9 +200,9 @@ export const Profile: React.FC = () => {
             </button>
 
             <button
-              onClick={() => {
-                signOut();
-                navigate('/welcome');
+              onClick={async () => {
+                await signOut();
+                navigate('/welcome', { replace: true });
               }}
               className="w-full p-3 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 hover:bg-rose-100/60 flex items-center justify-between text-xs font-semibold transition-colors cursor-pointer"
             >

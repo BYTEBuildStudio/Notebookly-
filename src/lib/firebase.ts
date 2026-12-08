@@ -85,15 +85,33 @@ export function handleFirestoreError(
   throw new Error(errString);
 }
 
+export type FirestoreConnectionState = 'checking' | 'connected' | 'offline' | 'error';
+
 // Connection test on boot as required by Firebase skill
-export async function testConnection() {
+export async function checkFirestoreConnection(): Promise<FirestoreConnectionState> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return 'offline';
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
-    console.log('[Firebase] Connection verified with Firestore Database');
+    return 'connected';
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.warn('[Firebase] Client is offline or Firestore is unreachable.');
+    const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+    if (msg.includes('client is offline') || msg.includes('unavailable') || msg.includes('network')) {
+      return 'offline';
     }
+    return 'error';
+  }
+}
+
+export async function testConnection() {
+  const status = await checkFirestoreConnection();
+  if (status === 'connected') {
+    console.log('[Firebase] Connection verified with Firestore Database');
+  } else if (status === 'offline') {
+    console.warn('[Firebase] Client is offline or Firestore is unreachable.');
+  } else {
+    console.error('[Firebase] Firestore connection check encountered an error. Verify database ID and security rules.');
   }
 }
 

@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 
 import { AppLayout } from './components/layout/AppLayout';
 import { SplashScreen } from './components/common/SplashScreen';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 import { Welcome } from './pages/Welcome';
 import { SignIn } from './pages/SignIn';
@@ -53,65 +54,67 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <ToastProvider>
-        <SplashScreen />
-        <NetworkProvider>
-          <AuthProvider>
-            <BrowserRouter>
-              <Routes>
-                {/* Public Auth Routes */}
-                <Route path="/welcome" element={<Welcome />} />
-                <Route path="/sign-in" element={<SignIn />} />
-                <Route path="/login" element={<Navigate to="/sign-in" replace />} />
-                <Route path="/create-account" element={<CreateAccount />} />
-                <Route path="/register" element={<Navigate to="/create-account" replace />} />
-                <Route path="/forgot-password" element={<ForgotPassword />} />
-                <Route path="/offline" element={<Offline />} />
+    <ErrorBoundary>
+      <ThemeProvider>
+        <ToastProvider>
+          <SplashScreen />
+          <NetworkProvider>
+            <AuthProvider>
+              <BrowserRouter>
+                <Routes>
+                  {/* Public Auth Routes */}
+                  <Route path="/welcome" element={<Welcome />} />
+                  <Route path="/sign-in" element={<SignIn />} />
+                  <Route path="/login" element={<Navigate to="/sign-in" replace />} />
+                  <Route path="/create-account" element={<CreateAccount />} />
+                  <Route path="/register" element={<Navigate to="/create-account" replace />} />
+                  <Route path="/forgot-password" element={<ForgotPassword />} />
+                  <Route path="/offline" element={<Offline />} />
 
-                {/* Protected Application Routes with Shell */}
-                <Route
-                  path="/"
-                  element={
-                    <ProtectedRoute>
-                      <AppLayout />
-                    </ProtectedRoute>
-                  }
-                >
-                  <Route index element={<Navigate to="/dashboard" replace />} />
-                  <Route path="dashboard" element={<Dashboard />} />
-                  
-                  {/* Classes */}
-                  <Route path="classes" element={<ClassesList />} />
-                  <Route path="classes/add" element={<AddClass />} />
-                  <Route path="classes/:id" element={<ClassDetail />} />
+                  {/* Protected Application Routes with Shell */}
+                  <Route
+                    path="/"
+                    element={
+                      <ProtectedRoute>
+                        <AppLayout />
+                      </ProtectedRoute>
+                    }
+                  >
+                    <Route index element={<Navigate to="/dashboard" replace />} />
+                    <Route path="dashboard" element={<Dashboard />} />
 
-                  {/* Students */}
-                  <Route path="students" element={<StudentsList />} />
-                  <Route path="students/add" element={<AddStudent />} />
-                  <Route path="students/:id" element={<StudentProfile />} />
+                    {/* Classes */}
+                    <Route path="classes" element={<ClassesList />} />
+                    <Route path="classes/add" element={<AddClass />} />
+                    <Route path="classes/:id" element={<ClassDetail />} />
 
-                  {/* Checking Flow */}
-                  <Route path="check/select" element={<SelectClassForChecking />} />
-                  <Route path="check/session/:classId" element={<ActiveCheckingSession />} />
-                  <Route path="check/quick/:classId" element={<QuickCheckingList />} />
-                  <Route path="check/summary/:sessionId" element={<CheckingSummary />} />
+                    {/* Students */}
+                    <Route path="students" element={<StudentsList />} />
+                    <Route path="students/add" element={<AddStudent />} />
+                    <Route path="students/:id" element={<StudentProfile />} />
 
-                  {/* Features */}
-                  <Route path="scanner" element={<Scanner />} />
-                  <Route path="history" element={<History />} />
-                  <Route path="reports" element={<Reports />} />
-                  <Route path="profile" element={<Profile />} />
-                  <Route path="settings" element={<Settings />} />
-                </Route>
+                    {/* Checking Flow */}
+                    <Route path="check/select" element={<SelectClassForChecking />} />
+                    <Route path="check/session/:classId" element={<ActiveCheckingSession />} />
+                    <Route path="check/quick/:classId" element={<QuickCheckingList />} />
+                    <Route path="check/summary/:sessionId" element={<CheckingSummary />} />
 
-                {/* Catch-all redirect */}
-                <Route path="*" element={<Navigate to="/dashboard" replace />} />
-              </Routes>
-            </BrowserRouter>
-          </AuthProvider>
-        </NetworkProvider>
-      </ToastProvider>
-    </ThemeProvider>
+                    {/* Features */}
+                    <Route path="scanner" element={<Scanner />} />
+                    <Route path="history" element={<History />} />
+                    <Route path="reports" element={<Reports />} />
+                    <Route path="profile" element={<Profile />} />
+                    <Route path="settings" element={<Settings />} />
+                  </Route>
+
+                  {/* Catch-all redirect */}
+                  <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                </Routes>
+              </BrowserRouter>
+            </AuthProvider>
+          </NetworkProvider>
+        </ToastProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }

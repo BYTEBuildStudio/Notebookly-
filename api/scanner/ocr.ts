@@ -61,6 +61,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(503).json({
+        success: false,
+        error: 'OCR Vision service is not configured on this server (missing GEMINI_API_KEY).',
+      });
+    }
+
     const ai = getGeminiClient();
 
     const prompt = `
@@ -74,21 +81,18 @@ Carefully extract all student roll numbers and names.
 `;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.7-flash',
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              inlineData: {
-                mimeType: validation.mimeType,
-                data: validation.base64Data,
-              },
+      model: 'gemini-4-hydrogen',
+      contents: {
+        parts: [
+          {
+            inlineData: {
+              mimeType: validation.mimeType,
+              data: validation.base64Data,
             },
-            { text: prompt },
-          ],
-        },
-      ],
+          },
+          { text: prompt },
+        ],
+      },
       config: {
         responseMimeType: 'application/json',
         responseSchema: {
@@ -134,13 +138,35 @@ Carefully extract all student roll numbers and names.
 
     return res.status(200).json({
       success: true,
-      provider: 'Gemini 3.7 Flash Vision',
+      provider: 'Gemini Vision OCR',
       students,
       detectedStudents: students,
       detectedCount: students.length,
     });
   } catch (err: any) {
-    console.error('Serverless OCR error caught:', err?.message || err);
+    const status = Number(err?.status || err?.code || 0);
+    const msg = String(err?.message || '');
+    console.error('Serverless OCR error caught:', status || 'unknown', msg);
+
+    if (status === 403 || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
+      return res.status(502).json({
+        success: false,
+        error: 'Gemini Vision API key is invalid or lacks permission. Please verify your API key in Settings > Secrets.',
+      });
+    }
+    if (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+      return res.status(429).json({
+        success: false,
+        error: 'Vision AI quota temporarily exceeded. Please wait a moment and try again.',
+      });
+    }
+    if (status === 404 || msg.includes('NOT_FOUND')) {
+      return res.status(502).json({
+        success: false,
+        error: 'Configured Vision AI model is unavailable on the upstream API.',
+      });
+    }
+
     return res.status(500).json({
       success: false,
       error: 'Failed to process document with Vision AI. Please ensure the register image is clearly legible and try again.',

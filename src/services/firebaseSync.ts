@@ -8,6 +8,7 @@ import {
   deleteDoc,
   query,
   where,
+  limit,
   writeBatch,
 } from 'firebase/firestore';
 import { db, auth, APP_DOMAIN, OperationType, handleFirestoreError } from '../lib/firebase';
@@ -15,12 +16,19 @@ import {
   ClassItem,
   Student,
   CheckingSession,
+  CheckingStatus,
   UserProfile,
   DashboardStats,
   ReportSummary,
 } from '../types';
 import { localQueue, QueuedAction } from './localQueue';
 import { getCurrentAcademicYear } from '../utils/academicYear';
+import { getSessionTimestamp } from '../utils/dateFormat';
+
+export const DEMO_USER_ID = 'synthetic-demo-teacher';
+const FIRESTORE_QUERY_LIMIT = 500;
+
+export type ReportRange = 'week' | 'month' | 'term' | 'all';
 
 function getValidUserId(explicitUserId?: string): string {
   const uid = explicitUserId || auth.currentUser?.uid;
@@ -30,10 +38,216 @@ function getValidUserId(explicitUserId?: string): string {
   return uid.trim();
 }
 
+function isDemoUser(uid: string): boolean {
+  return uid === DEMO_USER_ID;
+}
+
+function isOnline(): boolean {
+  return typeof navigator === 'undefined' ? true : navigator.onLine;
+}
+
+/**
+ * Only treat genuine connectivity/transient transport errors as offline-queueable.
+ * Permission denied, schema validation, and auth errors must surface immediately.
+ */
+function isTransientOfflineError(error: unknown): boolean {
+  if (!isOnline()) return true;
+  if (!error || typeof error !== 'object') return false;
+  const errObj = error as { code?: string; message?: string };
+  const code = (errObj.code || '').toLowerCase();
+  const message = (errObj.message || '').toLowerCase();
+
+  if (
+    code.includes('permission-denied') ||
+    code.includes('unauthenticated') ||
+    code.includes('invalid-argument') ||
+    code.includes('failed-precondition') ||
+    message.includes('missing or insufficient permissions') ||
+    message.includes('permission-denied')
+  ) {
+    return false;
+  }
+
+  return (
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    message.includes('client is offline') ||
+    message.includes('failed to fetch') ||
+    message.includes('network')
+  );
+}
+
 function generateSafeId(prefix: string): string {
   const timestamp = Date.now().toString(36);
   const randomStr = Math.random().toString(36).substring(2, 8);
   return `${prefix}_${timestamp}_${randomStr}`;
+}
+
+function unwrapArray<T>(raw: unknown, wrappedKey: string): T[] {
+  if (Array.isArray(raw)) return raw as T[];
+  if (raw && typeof raw === 'object' && Array.isArray((raw as Record<string, unknown>)[wrappedKey])) {
+    return (raw as Record<string, unknown>)[wrappedKey] as T[];
+  }
+  return [];
+}
+
+function normalizeClass(c: ClassItem): ClassItem {
+  const rate = c.checkedPercentage ?? c.completionRate ?? 0;
+  return {
+    ...c,
+    section: c.section ?? '',
+    status: c.status || 'active',
+    studentCount: c.studentCount ?? 0,
+    completionRate: rate,
+    checkedPercentage: rate,
+  };
+}
+
+function sortSessionsDesc(sessions: CheckingSession[]): CheckingSession[] {
+  return [...sessions].sort((a, b) => getSessionTimestamp(b) - getSessionTimestamp(a));
+}
+
+function sortStudentsByRoll(students: Student[]): Student[] {
+  return [...students].sort((a, b) =>
+    (a.rollNumber || '').localeCompare(b.rollNumber || '', undefined, { numeric: true })
+  );
+}
+
+function getDemoClasses(uid: string): ClassItem[] {
+  const raw = localQueue.getCachedEntity<unknown>(`classes_${uid}`, uid);
+  return unwrapArray<ClassItem>(raw, 'classes').map(normalizeClass);
+}
+
+function setDemoClasses(uid: string, classes: ClassItem[]): void {
+  localQueue.setCachedEntity(`classes_${uid}`, classes.map(normalizeClass), uid);
+}
+
+function getDemoStudents(uid: string): Student[] {
+  const raw = localQueue.getCachedEntity<unknown>(`students_all_${uid}`, uid);
+  return sortStudentsByRoll(unwrapArray<Student>(raw, 'students'));
+}
+
+function setDemoStudents(uid: string, students: Student[]): void {
+  localQueue.setCachedEntity(`students_all_${uid}`, sortStudentsByRoll(students), uid);
+}
+
+function getDemoSessions(uid: string): CheckingSession[] {
+  const raw = localQueue.getCachedEntity<unknown>(`sessions_${uid}`, uid);
+  return sortSessionsDesc(unwrapArray<CheckingSession>(raw, 'sessions'));
+}
+
+function setDemoSessions(uid: string, sessions: CheckingSession[]): void {
+  localQueue.setCachedEntity(`sessions_${uid}`, sortSessionsDesc(sessions), uid);
+}
+
+function filterSessionsByRange(sessions: CheckingSession[], range: ReportRange): CheckingSession[] {
+  if (range === 'all') return sessions;
+  const now = Date.now();
+  const days = range === 'week' ? 7 : range === 'month' ? 30 : 120;
+  const cutoff = now - days * 24 * 60 * 60 * 1000;
+  return sessions.filter((s) => {
+    const ts = getSessionTimestamp(s);
+    return ts === 0 || ts >= cutoff;
+  });
+}
+
+function buildReportSummary(
+  classes: ClassItem[],
+  students: Student[],
+  allSessions: CheckingSession[],
+  range: ReportRange
+): ReportSummary {
+  const sessions = filterSessionsByRange(allSessions, range);
+
+  let complete = 0;
+  let incomplete = 0;
+  let notSubmitted = 0;
+  let absent = 0;
+
+  sessions.forEach((s) => {
+    complete += s.completeCount || 0;
+    incomplete += s.incompleteCount || 0;
+    notSubmitted += s.notSubmittedCount || 0;
+    absent += s.absentCount || 0;
+  });
+
+  const totalRecords = complete + incomplete + notSubmitted + absent;
+  const overallCompletionRate = totalRecords > 0 ? Math.round((complete / totalRecords) * 100) : 0;
+
+  const classPerformances = classes.map((c) => {
+    const classSessions = sessions.filter((s) => s.classId === c.id);
+    const classStudents = students.filter((s) => s.classId === c.id);
+    let classComplete = 0;
+    let classTotal = 0;
+    classSessions.forEach((s) => {
+      classComplete += s.completeCount || 0;
+      classTotal += s.totalStudents || 0;
+    });
+    const rate =
+      classTotal > 0
+        ? Math.round((classComplete / classTotal) * 100)
+        : range === 'all'
+          ? c.completionRate || 0
+          : 0;
+
+    return {
+      id: c.id,
+      name: c.name,
+      subject: c.subject,
+      studentCount: classStudents.length || c.studentCount || 0,
+      completionRate: rate,
+      checksCount: classSessions.length,
+    };
+  });
+
+  const assessedClasses = classPerformances.filter((c) => c.checksCount > 0 || c.completionRate > 0);
+  const sorted = [...(assessedClasses.length > 0 ? assessedClasses : classPerformances)].sort(
+    (a, b) => b.completionRate - a.completionRate
+  );
+  const topClass = sorted.length > 0 ? sorted[0].name : 'None';
+  const needsFollowupClass = sorted.length > 1 ? sorted[sorted.length - 1].name : sorted.length === 1 && sorted[0].completionRate < 80 ? sorted[0].name : 'None';
+
+  const classMap = new Map<string, string>();
+  classes.forEach((c) => classMap.set(c.id, c.name));
+
+  const attentionStudents = students
+    .filter((s) => s.lastCheckingStatus === 'INCOMPLETE' || s.lastCheckingStatus === 'NOT_SUBMITTED')
+    .slice(0, 8)
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      rollNumber: s.rollNumber,
+      className: classMap.get(s.classId) || 'Class',
+      status: (s.lastCheckingStatus || 'INCOMPLETE') as CheckingStatus,
+      reason: s.lastCheckingStatus === 'INCOMPLETE' ? 'Incomplete Notebook' : 'Not Submitted',
+    }));
+
+  const classPerformance = classPerformances.map((c) => ({
+    className: c.name,
+    percentage: c.completionRate,
+    totalChecks: c.checksCount,
+  }));
+
+  return {
+    overallCompletionRate,
+    overallRate: overallCompletionRate,
+    overallPercentage: overallCompletionRate,
+    totalChecksCount: sessions.length,
+    topClass,
+    topPerformingClass: topClass,
+    needsFollowup: needsFollowupClass,
+    needsFollowupClass,
+    totalRecords,
+    statusBreakdown: {
+      complete,
+      incomplete,
+      notSubmitted,
+      absent,
+    },
+    classBreakdown: classPerformances,
+    classPerformance,
+    attentionStudents,
+  };
 }
 
 /**
@@ -69,6 +283,8 @@ export const firebaseSync = {
   // -------------------------------------------------------------
   async processQueuedAction(action: QueuedAction): Promise<void> {
     const { type, payload, userId } = action;
+    if (isDemoUser(userId)) return;
+
     switch (type) {
       case 'CREATE_CLASS': {
         const classRef = doc(db, 'classes', payload.id);
@@ -102,7 +318,6 @@ export const firebaseSync = {
         const sessRef = doc(db, 'checkingSessions', payload.id);
         await setDoc(sessRef, sanitizeForFirestore(payload));
 
-        // Update students in background
         if (Array.isArray(payload.records)) {
           const batch = writeBatch(db);
           for (const record of payload.records) {
@@ -123,6 +338,7 @@ export const firebaseSync = {
             classRef,
             sanitizeForFirestore({
               completionRate: payload.percentage,
+              checkedPercentage: payload.percentage,
               updatedAt: new Date().toISOString(),
             })
           );
@@ -145,9 +361,13 @@ export const firebaseSync = {
     const uid = getValidUserId(userId);
     const cacheKey = `user_profile_${uid}`;
 
+    if (isDemoUser(uid)) {
+      return localQueue.getCachedEntity<UserProfile>(cacheKey, uid);
+    }
+
     try {
-      if (!navigator.onLine) {
-        const cached = localQueue.getCachedEntity<UserProfile>(cacheKey);
+      if (!isOnline()) {
+        const cached = localQueue.getCachedEntity<UserProfile>(cacheKey, uid);
         if (cached) return cached;
       }
 
@@ -155,47 +375,56 @@ export const firebaseSync = {
       const snap = await getDoc(userRef);
       if (snap.exists()) {
         const data = snap.data() as UserProfile;
-        const profile = {
+        const schoolVal = data.school || data.schoolName || '';
+        const profile: UserProfile = {
           ...data,
-          schoolName: data.school || data.schoolName || '',
+          school: schoolVal,
+          schoolName: schoolVal,
           domain: APP_DOMAIN,
         };
-        localQueue.setCachedEntity(cacheKey, profile);
+        localQueue.setCachedEntity(cacheKey, profile, uid);
         return profile;
       }
       return null;
     } catch (error) {
-      const cached = localQueue.getCachedEntity<UserProfile>(cacheKey);
-      if (cached) return cached;
+      if (isTransientOfflineError(error)) {
+        const cached = localQueue.getCachedEntity<UserProfile>(cacheKey, uid);
+        if (cached) return cached;
+      }
       handleFirestoreError(error, OperationType.GET, `users/${uid}`);
     }
   },
 
   async saveUserProfile(user: Partial<UserProfile> & { id?: string; email?: string; name?: string }) {
     const uid = getValidUserId(user.id);
-    const email = user.email || auth.currentUser?.email || 'teacher@school.com';
-    const name = user.name || auth.currentUser?.displayName || 'Teacher';
+    const email = (user.email || auth.currentUser?.email || 'teacher@school.com').trim();
+    const name = (user.name || auth.currentUser?.displayName || 'Teacher').trim() || 'Teacher';
+    const schoolVal = (user.school ?? user.schoolName ?? '').trim();
 
     const dataToSave: Record<string, any> = {
       id: uid,
       name,
       email,
-      school: user.school || user.schoolName || '',
+      school: schoolVal,
+      schoolName: schoolVal,
       subjects: user.subjects || ['Science', 'Mathematics'],
       academicYear: user.academicYear || getCurrentAcademicYear(),
       domain: APP_DOMAIN,
+      createdAt: user.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-    if (user.createdAt) {
-      dataToSave.createdAt = user.createdAt;
-    } else {
-      dataToSave.createdAt = new Date().toISOString();
-    }
 
     const sanitized = sanitizeForFirestore(dataToSave);
-    localQueue.setCachedEntity(`user_profile_${uid}`, sanitized);
 
-    if (!navigator.onLine) {
+    if (isDemoUser(uid)) {
+      const demoProfile = { ...sanitized, isDemoMode: true } as UserProfile;
+      localQueue.setCachedEntity(`user_profile_${uid}`, demoProfile, uid);
+      return demoProfile;
+    }
+
+    localQueue.setCachedEntity(`user_profile_${uid}`, sanitized, uid);
+
+    if (!isOnline()) {
       localQueue.enqueue('UPDATE_PROFILE', sanitized, uid);
       return sanitized as UserProfile;
     }
@@ -205,8 +434,11 @@ export const firebaseSync = {
       await setDoc(userRef, sanitized, { merge: true });
       return sanitized as UserProfile;
     } catch (error) {
-      localQueue.enqueue('UPDATE_PROFILE', sanitized, uid);
-      return sanitized as UserProfile;
+      if (isTransientOfflineError(error)) {
+        localQueue.enqueue('UPDATE_PROFILE', sanitized, uid);
+        return sanitized as UserProfile;
+      }
+      handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
     }
   },
 
@@ -217,34 +449,40 @@ export const firebaseSync = {
     const uid = getValidUserId(userId);
     const cacheKey = `classes_${uid}`;
 
-    if (uid === 'synthetic-demo-teacher') {
-      const cached = localQueue.getCachedEntity<{ classes: ClassItem[] } | ClassItem[]>(cacheKey, uid);
-      if (cached) {
-        return Array.isArray(cached) ? { classes: cached } : cached;
-      }
-      return { classes: [] };
+    if (isDemoUser(uid)) {
+      this.seedSyntheticDemoDataIfEmpty(uid);
+      return { classes: getDemoClasses(uid) };
     }
 
     try {
-      if (!navigator.onLine) {
-        const cached = localQueue.getCachedEntity<ClassItem[]>(cacheKey, uid);
-        if (cached) return { classes: cached };
+      if (!isOnline()) {
+        const cached = localQueue.getCachedEntity<unknown>(cacheKey, uid);
+        if (cached) return { classes: unwrapArray<ClassItem>(cached, 'classes').map(normalizeClass) };
       }
 
-      const q = query(collection(db, 'classes'), where('userId', '==', uid));
+      const q = query(
+        collection(db, 'classes'),
+        where('userId', '==', uid),
+        limit(FIRESTORE_QUERY_LIMIT)
+      );
       const snap = await getDocs(q);
-      const classes = snap.docs.map((d) => d.data() as ClassItem);
+      const classes = snap.docs.map((d) => normalizeClass(d.data() as ClassItem));
       classes.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
       localQueue.setCachedEntity(cacheKey, classes, uid);
       return { classes };
     } catch (error) {
-      const cached = localQueue.getCachedEntity<ClassItem[]>(cacheKey, uid);
-      if (cached) return { classes: cached };
+      if (isTransientOfflineError(error)) {
+        const cached = localQueue.getCachedEntity<unknown>(cacheKey, uid);
+        if (cached) return { classes: unwrapArray<ClassItem>(cached, 'classes').map(normalizeClass) };
+      }
       handleFirestoreError(error, OperationType.LIST, 'classes');
     }
   },
 
-  async getClassById(classId: string, userId?: string): Promise<{
+  async getClassById(
+    classId: string,
+    userId?: string
+  ): Promise<{
     classItem: ClassItem;
     students: Student[];
     sessions: CheckingSession[];
@@ -252,19 +490,17 @@ export const firebaseSync = {
     const uid = getValidUserId(userId);
     const cacheKey = `class_detail_${classId}`;
 
-    if (uid === 'synthetic-demo-teacher') {
-      const classesData = localQueue.getCachedEntity<{ classes: ClassItem[] }>(`classes_${uid}`, uid);
-      const classItem = classesData?.classes?.find((c) => c.id === classId);
+    if (isDemoUser(uid)) {
+      this.seedSyntheticDemoDataIfEmpty(uid);
+      const classItem = getDemoClasses(uid).find((c) => c.id === classId);
       if (!classItem) throw new Error(`Class with ID "${classId}" was not found.`);
-      const allStudents = localQueue.getCachedEntity<{ students: Student[] }>(`students_all_${uid}`, uid)?.students || [];
-      const students = allStudents.filter((s) => s.classId === classId);
-      const allSessions = localQueue.getCachedEntity<{ sessions: CheckingSession[] }>(`sessions_${uid}`, uid)?.sessions || [];
-      const sessions = allSessions.filter((s) => s.classId === classId);
-      return { classItem, students, sessions };
+      const students = getDemoStudents(uid).filter((s) => s.classId === classId);
+      const sessions = getDemoSessions(uid).filter((s) => s.classId === classId);
+      return { classItem: normalizeClass({ ...classItem, studentCount: students.length }), students, sessions };
     }
 
     try {
-      if (!navigator.onLine) {
+      if (!isOnline()) {
         const cached = localQueue.getCachedEntity<{
           classItem: ClassItem;
           students: Student[];
@@ -278,41 +514,45 @@ export const firebaseSync = {
       if (!snap.exists()) {
         throw new Error(`Class with ID "${classId}" was not found.`);
       }
-      const classItem = snap.data() as ClassItem;
+      const classItem = normalizeClass(snap.data() as ClassItem);
       if (classItem.userId !== uid) {
         throw new Error('Access denied to this class.');
       }
 
-      // Fetch students for this class
-      const studentsQuery = query(
-        collection(db, 'students'),
-        where('userId', '==', uid),
-        where('classId', '==', classId)
-      );
-      const studentsSnap = await getDocs(studentsQuery);
-      const students = studentsSnap.docs.map((d) => d.data() as Student);
-      students.sort((a, b) => a.rollNumber.localeCompare(b.rollNumber, undefined, { numeric: true }));
+      const [studentsSnap, sessionsSnap] = await Promise.all([
+        getDocs(
+          query(
+            collection(db, 'students'),
+            where('userId', '==', uid),
+            where('classId', '==', classId),
+            limit(FIRESTORE_QUERY_LIMIT)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, 'checkingSessions'),
+            where('userId', '==', uid),
+            where('classId', '==', classId),
+            limit(FIRESTORE_QUERY_LIMIT)
+          )
+        ),
+      ]);
 
-      // Fetch sessions for this class
-      const sessionsQuery = query(
-        collection(db, 'checkingSessions'),
-        where('userId', '==', uid),
-        where('classId', '==', classId)
-      );
-      const sessionsSnap = await getDocs(sessionsQuery);
-      const sessions = sessionsSnap.docs.map((d) => d.data() as CheckingSession);
-      sessions.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const students = sortStudentsByRoll(studentsSnap.docs.map((d) => d.data() as Student));
+      const sessions = sortSessionsDesc(sessionsSnap.docs.map((d) => d.data() as CheckingSession));
 
       const result = { classItem, students, sessions };
-      localQueue.setCachedEntity(cacheKey, result);
+      localQueue.setCachedEntity(cacheKey, result, uid);
       return result;
     } catch (error) {
-      const cached = localQueue.getCachedEntity<{
-        classItem: ClassItem;
-        students: Student[];
-        sessions: CheckingSession[];
-      }>(cacheKey);
-      if (cached) return cached;
+      if (isTransientOfflineError(error)) {
+        const cached = localQueue.getCachedEntity<{
+          classItem: ClassItem;
+          students: Student[];
+          sessions: CheckingSession[];
+        }>(cacheKey, uid);
+        if (cached) return cached;
+      }
       handleFirestoreError(error, OperationType.GET, `classes/${classId}`);
     }
   },
@@ -332,33 +572,40 @@ export const firebaseSync = {
     const classId = generateSafeId('cls');
     const colors = ['#2563EB', '#059669', '#7C3AED', '#D97706', '#DB2777', '#0891B2'];
     const randomColor = colors[Math.floor(Math.random() * colors.length)];
+    const now = new Date().toISOString();
 
     const newClass: ClassItem = {
       id: classId,
       userId: uid,
       name: data.name.trim(),
-      section: (data.section || 'A').trim().toUpperCase(),
+      section: (data.section || '').trim().toUpperCase(),
       subject: data.subject.trim(),
       academicYear: data.academicYear.trim() || getCurrentAcademicYear(),
       description: (data.description || '').trim(),
       color: data.color || randomColor,
+      status: 'active',
       studentCount: 0,
       completionRate: 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      checkedPercentage: 0,
+      createdAt: now,
+      updatedAt: now,
     };
 
     const sanitizedClass = sanitizeForFirestore(newClass);
 
-    // Update local cache
-    const currentClasses = localQueue.getCachedEntity<ClassItem[]>(`classes_${uid}`, uid) || [];
-    localQueue.setCachedEntity(`classes_${uid}`, [sanitizedClass, ...currentClasses], uid);
-
-    if (uid === 'synthetic-demo-teacher') {
+    if (isDemoUser(uid)) {
+      const currentClasses = getDemoClasses(uid);
+      setDemoClasses(uid, [sanitizedClass, ...currentClasses]);
       return { classItem: sanitizedClass };
     }
 
-    if (!navigator.onLine) {
+    const currentClasses = unwrapArray<ClassItem>(
+      localQueue.getCachedEntity<unknown>(`classes_${uid}`, uid),
+      'classes'
+    );
+    localQueue.setCachedEntity(`classes_${uid}`, [sanitizedClass, ...currentClasses], uid);
+
+    if (!isOnline()) {
       localQueue.enqueue('CREATE_CLASS', sanitizedClass, uid);
       return { classItem: sanitizedClass };
     }
@@ -368,19 +615,41 @@ export const firebaseSync = {
       await setDoc(classRef, sanitizedClass);
       return { classItem: sanitizedClass };
     } catch (error) {
-      localQueue.enqueue('CREATE_CLASS', sanitizedClass, uid);
-      return { classItem: sanitizedClass };
+      if (isTransientOfflineError(error)) {
+        localQueue.enqueue('CREATE_CLASS', sanitizedClass, uid);
+        return { classItem: sanitizedClass };
+      }
+      handleFirestoreError(error, OperationType.CREATE, `classes/${classId}`);
     }
   },
 
-  async updateClass(classId: string, data: Partial<ClassItem>, userId?: string): Promise<{ classItem: ClassItem }> {
+  async updateClass(
+    classId: string,
+    data: Partial<ClassItem>,
+    userId?: string
+  ): Promise<{ classItem: ClassItem }> {
     const uid = getValidUserId(userId);
     const updatePayload = sanitizeForFirestore({
       ...data,
       updatedAt: new Date().toISOString(),
     });
 
-    if (!navigator.onLine) {
+    if (isDemoUser(uid)) {
+      const classes = getDemoClasses(uid);
+      let updatedClass: ClassItem | null = null;
+      const next = classes.map((c) => {
+        if (c.id === classId) {
+          updatedClass = normalizeClass({ ...c, ...updatePayload });
+          return updatedClass;
+        }
+        return c;
+      });
+      if (!updatedClass) throw new Error(`Class with ID "${classId}" was not found.`);
+      setDemoClasses(uid, next);
+      return { classItem: updatedClass };
+    }
+
+    if (!isOnline()) {
       localQueue.enqueue('UPDATE_CLASS', { id: classId, data: updatePayload }, uid);
       return { classItem: { id: classId, userId: uid, ...updatePayload } as ClassItem };
     }
@@ -389,58 +658,85 @@ export const firebaseSync = {
       const classRef = doc(db, 'classes', classId);
       await updateDoc(classRef, updatePayload);
       const snap = await getDoc(classRef);
-      return { classItem: snap.data() as ClassItem };
+      return { classItem: normalizeClass(snap.data() as ClassItem) };
     } catch (error) {
-      localQueue.enqueue('UPDATE_CLASS', { id: classId, data: updatePayload }, uid);
-      return { classItem: { id: classId, userId: uid, ...updatePayload } as ClassItem };
+      if (isTransientOfflineError(error)) {
+        localQueue.enqueue('UPDATE_CLASS', { id: classId, data: updatePayload }, uid);
+        return { classItem: { id: classId, userId: uid, ...updatePayload } as ClassItem };
+      }
+      handleFirestoreError(error, OperationType.UPDATE, `classes/${classId}`);
     }
   },
 
   async deleteClass(classId: string, userId?: string): Promise<{ message: string }> {
     const uid = getValidUserId(userId);
 
-    // Update local cached classes immediately
-    const cachedClasses = localQueue.getCachedEntity<ClassItem[]>(`classes_${uid}`) || [];
+    if (isDemoUser(uid)) {
+      setDemoClasses(
+        uid,
+        getDemoClasses(uid).filter((c) => c.id !== classId)
+      );
+      setDemoStudents(
+        uid,
+        getDemoStudents(uid).filter((s) => s.classId !== classId)
+      );
+      setDemoSessions(
+        uid,
+        getDemoSessions(uid).filter((s) => s.classId !== classId)
+      );
+      return { message: 'Class and associated data deleted successfully' };
+    }
+
+    const cachedClasses = unwrapArray<ClassItem>(
+      localQueue.getCachedEntity<unknown>(`classes_${uid}`, uid),
+      'classes'
+    );
     localQueue.setCachedEntity(
       `classes_${uid}`,
-      cachedClasses.filter((c) => c.id !== classId)
+      cachedClasses.filter((c) => c.id !== classId),
+      uid
     );
 
-    if (!navigator.onLine) {
+    if (!isOnline()) {
       localQueue.enqueue('DELETE_CLASS', { id: classId }, uid);
       return { message: 'Class scheduled for deletion when online.' };
     }
 
     try {
       const batch = writeBatch(db);
-
-      // Delete the class doc
       const classRef = doc(db, 'classes', classId);
       batch.delete(classRef);
 
-      // Also clean up associated students
-      const studentsQuery = query(
-        collection(db, 'students'),
-        where('userId', '==', uid),
-        where('classId', '==', classId)
-      );
-      const studentsSnap = await getDocs(studentsQuery);
-      studentsSnap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
+      const [studentsSnap, sessionsSnap] = await Promise.all([
+        getDocs(
+          query(
+            collection(db, 'students'),
+            where('userId', '==', uid),
+            where('classId', '==', classId),
+            limit(FIRESTORE_QUERY_LIMIT)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, 'checkingSessions'),
+            where('userId', '==', uid),
+            where('classId', '==', classId),
+            limit(FIRESTORE_QUERY_LIMIT)
+          )
+        ),
+      ]);
 
-      // Also clean up associated sessions
-      const sessionsQuery = query(
-        collection(db, 'checkingSessions'),
-        where('userId', '==', uid),
-        where('classId', '==', classId)
-      );
-      const sessionsSnap = await getDocs(sessionsQuery);
+      studentsSnap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
       sessionsSnap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
 
       await batch.commit();
       return { message: 'Class and associated data deleted successfully' };
     } catch (error) {
-      localQueue.enqueue('DELETE_CLASS', { id: classId }, uid);
-      return { message: 'Class deleted locally and will sync when online' };
+      if (isTransientOfflineError(error)) {
+        localQueue.enqueue('DELETE_CLASS', { id: classId }, uid);
+        return { message: 'Class deleted locally and will sync when online' };
+      }
+      handleFirestoreError(error, OperationType.DELETE, `classes/${classId}`);
     }
   },
 
@@ -451,35 +747,48 @@ export const firebaseSync = {
     const uid = getValidUserId(userId);
     const cacheKey = `students_${uid}_${classId || 'all'}`;
 
-    if (uid === 'synthetic-demo-teacher') {
-      const allStudents = localQueue.getCachedEntity<{ students: Student[] }>(`students_all_${uid}`, uid)?.students || [];
+    if (isDemoUser(uid)) {
+      this.seedSyntheticDemoDataIfEmpty(uid);
+      const allStudents = getDemoStudents(uid);
       const filtered = classId ? allStudents.filter((s) => s.classId === classId) : allStudents;
       return { students: filtered };
     }
 
     try {
-      if (!navigator.onLine) {
-        const cached = localQueue.getCachedEntity<Student[]>(cacheKey, uid);
-        if (cached) return { students: cached };
+      if (!isOnline()) {
+        const cached = localQueue.getCachedEntity<unknown>(cacheKey, uid);
+        if (cached) return { students: sortStudentsByRoll(unwrapArray<Student>(cached, 'students')) };
       }
 
-      let q = query(collection(db, 'students'), where('userId', '==', uid));
-      if (classId) {
-        q = query(collection(db, 'students'), where('userId', '==', uid), where('classId', '==', classId));
-      }
+      const q = classId
+        ? query(
+            collection(db, 'students'),
+            where('userId', '==', uid),
+            where('classId', '==', classId),
+            limit(FIRESTORE_QUERY_LIMIT)
+          )
+        : query(
+            collection(db, 'students'),
+            where('userId', '==', uid),
+            limit(FIRESTORE_QUERY_LIMIT)
+          );
       const snap = await getDocs(q);
-      const students = snap.docs.map((d) => d.data() as Student);
-      students.sort((a, b) => a.rollNumber.localeCompare(b.rollNumber, undefined, { numeric: true }));
-      localQueue.setCachedEntity(cacheKey, students);
+      const students = sortStudentsByRoll(snap.docs.map((d) => d.data() as Student));
+      localQueue.setCachedEntity(cacheKey, students, uid);
       return { students };
     } catch (error) {
-      const cached = localQueue.getCachedEntity<Student[]>(cacheKey);
-      if (cached) return { students: cached };
+      if (isTransientOfflineError(error)) {
+        const cached = localQueue.getCachedEntity<unknown>(cacheKey, uid);
+        if (cached) return { students: sortStudentsByRoll(unwrapArray<Student>(cached, 'students')) };
+      }
       handleFirestoreError(error, OperationType.LIST, 'students');
     }
   },
 
-  async getStudentById(studentId: string, userId?: string): Promise<{
+  async getStudentById(
+    studentId: string,
+    userId?: string
+  ): Promise<{
     student: Student;
     classItem?: ClassItem;
     history: Array<{
@@ -501,46 +810,15 @@ export const firebaseSync = {
     const uid = getValidUserId(userId);
     const cacheKey = `student_profile_${studentId}`;
 
-    try {
-      if (!navigator.onLine) {
-        const cached = localQueue.getCachedEntity<any>(cacheKey);
-        if (cached) return cached;
-      }
-
-      const studentRef = doc(db, 'students', studentId);
-      const snap = await getDoc(studentRef);
-      if (!snap.exists()) {
-        throw new Error(`Student with ID "${studentId}" was not found.`);
-      }
-      const student = snap.data() as Student;
-      if (student.userId !== uid) {
-        throw new Error('Access denied to this student.');
-      }
-
-      // Fetch class details
-      let classItem: ClassItem | undefined;
-      try {
-        const classRef = doc(db, 'classes', student.classId);
-        const classSnap = await getDoc(classRef);
-        if (classSnap.exists()) {
-          classItem = classSnap.data() as ClassItem;
-        }
-      } catch {
-        // Non-fatal
-      }
-
-      // Fetch checking sessions history for this student's class
-      const sessionsQuery = query(
-        collection(db, 'checkingSessions'),
-        where('userId', '==', uid),
-        where('classId', '==', student.classId)
-      );
-      const sessionsSnap = await getDocs(sessionsQuery);
-      const sessions = sessionsSnap.docs.map((d) => d.data() as CheckingSession);
-
+    const computeStudentProfile = (
+      student: Student,
+      classItem: ClassItem | undefined,
+      sessions: CheckingSession[]
+    ) => {
       const history: Array<{
         sessionId: string;
         date: string;
+        createdAt: string;
         title: string;
         subject: string;
         status: string;
@@ -552,17 +830,18 @@ export const firebaseSync = {
       let notSubmitted = 0;
       let absent = 0;
 
-      sessions.forEach((s) => {
+      sortSessionsDesc(sessions).forEach((s) => {
         const record = s.records?.find(
           (r: any) =>
-            r.studentId === student.id ||
-            r.rollNumber === student.rollNumber ||
+            (r.studentId && r.studentId === student.id) ||
+            (r.rollNumber && r.rollNumber === student.rollNumber && r.studentName?.toLowerCase() === student.name.toLowerCase()) ||
             r.studentName?.toLowerCase() === student.name.toLowerCase()
         );
         if (record) {
           history.push({
             sessionId: s.id,
             date: s.date,
+            createdAt: s.createdAt,
             title: s.title || `${s.subject || 'Notebook'} Check`,
             subject: s.subject || classItem?.subject || 'Science',
             status: record.status,
@@ -576,12 +855,10 @@ export const firebaseSync = {
         }
       });
 
-      history.sort((a, b) => b.date.localeCompare(a.date));
-
-      const result = {
+      return {
         student,
         classItem,
-        history,
+        history: history.map(({ createdAt: _createdAt, ...rest }) => rest),
         stats: {
           totalChecks: history.length,
           complete,
@@ -590,12 +867,61 @@ export const firebaseSync = {
           absent,
         },
       };
+    };
 
-      localQueue.setCachedEntity(cacheKey, result);
+    if (isDemoUser(uid)) {
+      this.seedSyntheticDemoDataIfEmpty(uid);
+      const student = getDemoStudents(uid).find((s) => s.id === studentId);
+      if (!student) throw new Error(`Student with ID "${studentId}" was not found.`);
+      const classItem = getDemoClasses(uid).find((c) => c.id === student.classId);
+      const sessions = getDemoSessions(uid).filter((s) => s.classId === student.classId);
+      return computeStudentProfile(student, classItem, sessions);
+    }
+
+    try {
+      if (!isOnline()) {
+        const cached = localQueue.getCachedEntity<any>(cacheKey, uid);
+        if (cached) return cached;
+      }
+
+      const studentRef = doc(db, 'students', studentId);
+      const snap = await getDoc(studentRef);
+      if (!snap.exists()) {
+        throw new Error(`Student with ID "${studentId}" was not found.`);
+      }
+      const student = snap.data() as Student;
+      if (student.userId !== uid) {
+        throw new Error('Access denied to this student.');
+      }
+
+      let classItem: ClassItem | undefined;
+      try {
+        const classRef = doc(db, 'classes', student.classId);
+        const classSnap = await getDoc(classRef);
+        if (classSnap.exists()) {
+          classItem = normalizeClass(classSnap.data() as ClassItem);
+        }
+      } catch {
+        // Non-fatal
+      }
+
+      const sessionsQuery = query(
+        collection(db, 'checkingSessions'),
+        where('userId', '==', uid),
+        where('classId', '==', student.classId),
+        limit(FIRESTORE_QUERY_LIMIT)
+      );
+      const sessionsSnap = await getDocs(sessionsQuery);
+      const sessions = sessionsSnap.docs.map((d) => d.data() as CheckingSession);
+
+      const result = computeStudentProfile(student, classItem, sessions);
+      localQueue.setCachedEntity(cacheKey, result, uid);
       return result;
     } catch (error) {
-      const cached = localQueue.getCachedEntity<any>(cacheKey);
-      if (cached) return cached;
+      if (isTransientOfflineError(error)) {
+        const cached = localQueue.getCachedEntity<any>(cacheKey, uid);
+        if (cached) return cached;
+      }
       handleFirestoreError(error, OperationType.GET, `students/${studentId}`);
     }
   },
@@ -612,6 +938,7 @@ export const firebaseSync = {
     const uid = getValidUserId(userId);
     const studentId = generateSafeId('std');
     const cleanNotes = (data.notes || '').trim();
+    const now = new Date().toISOString();
 
     const newStudentData: Record<string, any> = {
       id: studentId,
@@ -620,19 +947,26 @@ export const firebaseSync = {
       name: data.name.trim(),
       rollNumber: data.rollNumber.trim(),
       notes: cleanNotes,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
     };
 
     const sanitizedStudent = sanitizeForFirestore(newStudentData) as Student;
 
-    if (uid === 'synthetic-demo-teacher') {
-      const allStudents = localQueue.getCachedEntity<Student[]>(`students_all_${uid}`, uid) || [];
-      localQueue.setCachedEntity(`students_all_${uid}`, [...allStudents, sanitizedStudent], uid);
+    if (isDemoUser(uid)) {
+      const nextStudents = [...getDemoStudents(uid), sanitizedStudent];
+      setDemoStudents(uid, nextStudents);
+      const classStudentCount = nextStudents.filter((s) => s.classId === data.classId).length;
+      setDemoClasses(
+        uid,
+        getDemoClasses(uid).map((c) =>
+          c.id === data.classId ? { ...c, studentCount: classStudentCount, updatedAt: now } : c
+        )
+      );
       return { student: sanitizedStudent };
     }
 
-    if (!navigator.onLine) {
+    if (!isOnline()) {
       localQueue.enqueue('CREATE_STUDENT', sanitizedStudent, uid);
       return { student: sanitizedStudent };
     }
@@ -641,7 +975,6 @@ export const firebaseSync = {
       const studentRef = doc(db, 'students', studentId);
       await setDoc(studentRef, sanitizedStudent);
 
-      // Update student count in class document
       try {
         const classRef = doc(db, 'classes', data.classId);
         const classSnap = await getDoc(classRef);
@@ -658,8 +991,11 @@ export const firebaseSync = {
 
       return { student: sanitizedStudent };
     } catch (error) {
-      localQueue.enqueue('CREATE_STUDENT', sanitizedStudent, uid);
-      return { student: sanitizedStudent };
+      if (isTransientOfflineError(error)) {
+        localQueue.enqueue('CREATE_STUDENT', sanitizedStudent, uid);
+        return { student: sanitizedStudent };
+      }
+      handleFirestoreError(error, OperationType.CREATE, `students/${studentId}`);
     }
   },
 
@@ -669,13 +1005,16 @@ export const firebaseSync = {
     userId?: string
   ): Promise<{ count: number; students: Student[] }> {
     const uid = getValidUserId(userId);
-    const batch = writeBatch(db);
+    const now = new Date().toISOString();
     const createdStudents: Student[] = [];
 
     students.forEach((s, idx) => {
       if (!s.name || !s.name.trim()) return;
       const studentId = generateSafeId('std');
-      const roll = s.rollNumber && s.rollNumber.trim() ? s.rollNumber.trim() : String(idx + 1).padStart(2, '0');
+      const roll =
+        s.rollNumber && s.rollNumber.trim()
+          ? s.rollNumber.trim()
+          : String(idx + 1).padStart(2, '0');
       const student: Student = {
         id: studentId,
         userId: uid,
@@ -683,23 +1022,43 @@ export const firebaseSync = {
         name: s.name.trim(),
         rollNumber: roll,
         notes: (s.notes || '').trim(),
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        createdAt: now,
+        updatedAt: now,
       };
-      const sanitized = sanitizeForFirestore(student);
-      const studentRef = doc(db, 'students', studentId);
-      batch.set(studentRef, sanitized);
-      createdStudents.push(sanitized);
+      createdStudents.push(sanitizeForFirestore(student));
+    });
+
+    if (isDemoUser(uid)) {
+      const nextStudents = [...getDemoStudents(uid), ...createdStudents];
+      setDemoStudents(uid, nextStudents);
+      const classCount = nextStudents.filter((s) => s.classId === classId).length;
+      setDemoClasses(
+        uid,
+        getDemoClasses(uid).map((c) =>
+          c.id === classId ? { ...c, studentCount: classCount, updatedAt: now } : c
+        )
+      );
+      return { count: createdStudents.length, students: createdStudents };
+    }
+
+    const batch = writeBatch(db);
+    createdStudents.forEach((student) => {
+      const studentRef = doc(db, 'students', student.id);
+      batch.set(studentRef, student);
     });
 
     try {
       await batch.commit();
 
-      // Update class student count
       try {
         const classRef = doc(db, 'classes', classId);
         const studentsSnap = await getDocs(
-          query(collection(db, 'students'), where('userId', '==', uid), where('classId', '==', classId))
+          query(
+            collection(db, 'students'),
+            where('userId', '==', uid),
+            where('classId', '==', classId),
+            limit(FIRESTORE_QUERY_LIMIT)
+          )
         );
         await updateDoc(classRef, {
           studentCount: studentsSnap.size,
@@ -715,14 +1074,32 @@ export const firebaseSync = {
     }
   },
 
-  async updateStudent(studentId: string, data: Partial<Student>, userId?: string): Promise<{ student: Student }> {
+  async updateStudent(
+    studentId: string,
+    data: Partial<Student>,
+    userId?: string
+  ): Promise<{ student: Student }> {
     const uid = getValidUserId(userId);
     const payload = sanitizeForFirestore({
       ...data,
       updatedAt: new Date().toISOString(),
     });
 
-    if (!navigator.onLine) {
+    if (isDemoUser(uid)) {
+      let updatedStudent: Student | null = null;
+      const next = getDemoStudents(uid).map((s) => {
+        if (s.id === studentId) {
+          updatedStudent = { ...s, ...payload };
+          return updatedStudent;
+        }
+        return s;
+      });
+      if (!updatedStudent) throw new Error(`Student with ID "${studentId}" was not found.`);
+      setDemoStudents(uid, next);
+      return { student: updatedStudent };
+    }
+
+    if (!isOnline()) {
       localQueue.enqueue('UPDATE_STUDENT', { id: studentId, data: payload }, uid);
       return { student: { id: studentId, userId: uid, ...payload } as Student };
     }
@@ -733,14 +1110,37 @@ export const firebaseSync = {
       const snap = await getDoc(studentRef);
       return { student: snap.data() as Student };
     } catch (error) {
-      localQueue.enqueue('UPDATE_STUDENT', { id: studentId, data: payload }, uid);
-      return { student: { id: studentId, userId: uid, ...payload } as Student };
+      if (isTransientOfflineError(error)) {
+        localQueue.enqueue('UPDATE_STUDENT', { id: studentId, data: payload }, uid);
+        return { student: { id: studentId, userId: uid, ...payload } as Student };
+      }
+      handleFirestoreError(error, OperationType.UPDATE, `students/${studentId}`);
     }
   },
 
   async deleteStudent(studentId: string, userId?: string): Promise<{ message: string }> {
     const uid = getValidUserId(userId);
-    if (!navigator.onLine) {
+
+    if (isDemoUser(uid)) {
+      const current = getDemoStudents(uid);
+      const target = current.find((s) => s.id === studentId);
+      const next = current.filter((s) => s.id !== studentId);
+      setDemoStudents(uid, next);
+      if (target) {
+        const classCount = next.filter((s) => s.classId === target.classId).length;
+        setDemoClasses(
+          uid,
+          getDemoClasses(uid).map((c) =>
+            c.id === target.classId
+              ? { ...c, studentCount: classCount, updatedAt: new Date().toISOString() }
+              : c
+          )
+        );
+      }
+      return { message: 'Student deleted successfully' };
+    }
+
+    if (!isOnline()) {
       localQueue.enqueue('DELETE_STUDENT', { id: studentId }, uid);
       return { message: 'Student scheduled for deletion when online.' };
     }
@@ -754,12 +1154,16 @@ export const firebaseSync = {
       }
       await deleteDoc(studentRef);
 
-      // Decrement student count
       if (classId) {
         try {
           const classRef = doc(db, 'classes', classId);
           const studentsSnap = await getDocs(
-            query(collection(db, 'students'), where('userId', '==', uid), where('classId', '==', classId))
+            query(
+              collection(db, 'students'),
+              where('userId', '==', uid),
+              where('classId', '==', classId),
+              limit(FIRESTORE_QUERY_LIMIT)
+            )
           );
           await updateDoc(classRef, {
             studentCount: studentsSnap.size,
@@ -772,53 +1176,79 @@ export const firebaseSync = {
 
       return { message: 'Student deleted successfully' };
     } catch (error) {
-      localQueue.enqueue('DELETE_STUDENT', { id: studentId }, uid);
-      return { message: 'Student deleted locally and will sync when online' };
+      if (isTransientOfflineError(error)) {
+        localQueue.enqueue('DELETE_STUDENT', { id: studentId }, uid);
+        return { message: 'Student deleted locally and will sync when online' };
+      }
+      handleFirestoreError(error, OperationType.DELETE, `students/${studentId}`);
     }
   },
 
   // -------------------------------------------------------------
   // CHECKING SESSIONS
   // -------------------------------------------------------------
-  async getCheckingSessions(classId?: string, userId?: string): Promise<{ sessions: CheckingSession[] }> {
+  async getCheckingSessions(
+    classId?: string,
+    userId?: string
+  ): Promise<{ sessions: CheckingSession[] }> {
     const uid = getValidUserId(userId);
     const cacheKey = `checking_sessions_${uid}_${classId || 'all'}`;
 
-    if (uid === 'synthetic-demo-teacher') {
-      const allSessions = localQueue.getCachedEntity<{ sessions: CheckingSession[] }>(`sessions_${uid}`, uid)?.sessions || [];
+    if (isDemoUser(uid)) {
+      this.seedSyntheticDemoDataIfEmpty(uid);
+      const allSessions = getDemoSessions(uid);
       const filtered = classId ? allSessions.filter((s) => s.classId === classId) : allSessions;
       return { sessions: filtered };
     }
 
     try {
-      if (!navigator.onLine) {
-        const cached = localQueue.getCachedEntity<CheckingSession[]>(cacheKey, uid);
-        if (cached) return { sessions: cached };
+      if (!isOnline()) {
+        const cached = localQueue.getCachedEntity<unknown>(cacheKey, uid);
+        if (cached) return { sessions: sortSessionsDesc(unwrapArray<CheckingSession>(cached, 'sessions')) };
       }
 
-      let q = query(collection(db, 'checkingSessions'), where('userId', '==', uid));
-      if (classId) {
-        q = query(collection(db, 'checkingSessions'), where('userId', '==', uid), where('classId', '==', classId));
-      }
+      const q = classId
+        ? query(
+            collection(db, 'checkingSessions'),
+            where('userId', '==', uid),
+            where('classId', '==', classId),
+            limit(FIRESTORE_QUERY_LIMIT)
+          )
+        : query(
+            collection(db, 'checkingSessions'),
+            where('userId', '==', uid),
+            limit(FIRESTORE_QUERY_LIMIT)
+          );
       const snap = await getDocs(q);
-      const sessions = snap.docs.map((d) => d.data() as CheckingSession);
-      sessions.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-      localQueue.setCachedEntity(cacheKey, sessions);
+      const sessions = sortSessionsDesc(snap.docs.map((d) => d.data() as CheckingSession));
+      localQueue.setCachedEntity(cacheKey, sessions, uid);
       return { sessions };
     } catch (error) {
-      const cached = localQueue.getCachedEntity<CheckingSession[]>(cacheKey);
-      if (cached) return { sessions: cached };
+      if (isTransientOfflineError(error)) {
+        const cached = localQueue.getCachedEntity<unknown>(cacheKey, uid);
+        if (cached) return { sessions: sortSessionsDesc(unwrapArray<CheckingSession>(cached, 'sessions')) };
+      }
       handleFirestoreError(error, OperationType.LIST, 'checkingSessions');
     }
   },
 
-  async getSessionById(sessionId: string, userId?: string): Promise<{ session: CheckingSession }> {
+  async getSessionById(
+    sessionId: string,
+    userId?: string
+  ): Promise<{ session: CheckingSession }> {
     const uid = getValidUserId(userId);
     const cacheKey = `session_${sessionId}`;
 
+    if (isDemoUser(uid)) {
+      this.seedSyntheticDemoDataIfEmpty(uid);
+      const found = getDemoSessions(uid).find((s) => s.id === sessionId);
+      if (!found) throw new Error(`Checking session "${sessionId}" not found.`);
+      return { session: found };
+    }
+
     try {
-      if (!navigator.onLine) {
-        const cached = localQueue.getCachedEntity<CheckingSession>(cacheKey);
+      if (!isOnline()) {
+        const cached = localQueue.getCachedEntity<CheckingSession>(cacheKey, uid);
         if (cached) return { session: cached };
       }
 
@@ -831,16 +1261,21 @@ export const firebaseSync = {
       if (session.userId !== uid) {
         throw new Error('Access denied to this session.');
       }
-      localQueue.setCachedEntity(cacheKey, session);
+      localQueue.setCachedEntity(cacheKey, session, uid);
       return { session };
     } catch (error) {
-      const cached = localQueue.getCachedEntity<CheckingSession>(cacheKey);
-      if (cached) return { session: cached };
+      if (isTransientOfflineError(error)) {
+        const cached = localQueue.getCachedEntity<CheckingSession>(cacheKey, uid);
+        if (cached) return { session: cached };
+      }
       handleFirestoreError(error, OperationType.GET, `checkingSessions/${sessionId}`);
     }
   },
 
-  async getCheckingSessionById(sessionId: string, userId?: string): Promise<{ session: CheckingSession }> {
+  async getCheckingSessionById(
+    sessionId: string,
+    userId?: string
+  ): Promise<{ session: CheckingSession }> {
     return this.getSessionById(sessionId, userId);
   },
 
@@ -864,7 +1299,8 @@ export const firebaseSync = {
   ): Promise<{ session: CheckingSession }> {
     const uid = getValidUserId(userId);
     const sessionId = generateSafeId('sess');
-    const sessionDate = data.date || new Date().toISOString();
+    const now = new Date().toISOString();
+    const sessionDate = data.date || now;
 
     const totalStudents = data.records.length;
     const completeCount = data.records.filter((r) => r.status === 'COMPLETE').length;
@@ -877,7 +1313,7 @@ export const firebaseSync = {
     let className = data.className || 'Class';
     let subject = data.subject || 'Subject';
 
-    if (!data.className || !data.subject) {
+    if ((!data.className || !data.subject) && !isDemoUser(uid)) {
       try {
         const classRef = doc(db, 'classes', data.classId);
         const classSnap = await getDoc(classRef);
@@ -914,20 +1350,43 @@ export const firebaseSync = {
       absentCount,
       percentage,
       records: cleanRecords as any,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
     };
 
     const sanitizedSession = sanitizeForFirestore(session) as CheckingSession;
     localQueue.setCachedEntity(`session_${sessionId}`, sanitizedSession, uid);
 
-    if (uid === 'synthetic-demo-teacher') {
-      const allSessions = localQueue.getCachedEntity<CheckingSession[]>(`sessions_${uid}`, uid) || [];
-      localQueue.setCachedEntity(`sessions_${uid}`, [sanitizedSession, ...allSessions], uid);
+    if (isDemoUser(uid)) {
+      const allSessions = getDemoSessions(uid);
+      setDemoSessions(uid, [sanitizedSession, ...allSessions]);
+
+      // Update demo students' latest status
+      const recordMap = new Map(cleanRecords.map((r) => [r.studentId, r.status as CheckingStatus]));
+      setDemoStudents(
+        uid,
+        getDemoStudents(uid).map((st) => {
+          const nextStatus = recordMap.get(st.id);
+          return nextStatus
+            ? { ...st, lastCheckingStatus: nextStatus, lastCheckedDate: sessionDate, updatedAt: now }
+            : st;
+        })
+      );
+
+      // Update demo class completion rate
+      setDemoClasses(
+        uid,
+        getDemoClasses(uid).map((c) =>
+          c.id === data.classId
+            ? { ...c, completionRate: percentage, checkedPercentage: percentage, updatedAt: now }
+            : c
+        )
+      );
+
       return { session: sanitizedSession };
     }
 
-    if (!navigator.onLine) {
+    if (!isOnline()) {
       localQueue.enqueue('SAVE_CHECKING_SESSION', sanitizedSession, uid);
       return { session: sanitizedSession };
     }
@@ -936,7 +1395,6 @@ export const firebaseSync = {
       const sessRef = doc(db, 'checkingSessions', sessionId);
       await setDoc(sessRef, sanitizedSession);
 
-      // Update each student's last checked status in background
       const batch = writeBatch(db);
       for (const record of cleanRecords) {
         if (record.studentId) {
@@ -946,27 +1404,30 @@ export const firebaseSync = {
             sanitizeForFirestore({
               lastCheckingStatus: record.status,
               lastCheckedDate: sessionDate,
-              updatedAt: new Date().toISOString(),
+              updatedAt: now,
             })
           );
         }
       }
 
-      // Update class completion rate
       const classRef = doc(db, 'classes', data.classId);
       batch.update(
         classRef,
         sanitizeForFirestore({
           completionRate: percentage,
-          updatedAt: new Date().toISOString(),
+          checkedPercentage: percentage,
+          updatedAt: now,
         })
       );
 
       await batch.commit();
       return { session: sanitizedSession };
     } catch (error) {
-      localQueue.enqueue('SAVE_CHECKING_SESSION', sanitizedSession, uid);
-      return { session: sanitizedSession };
+      if (isTransientOfflineError(error)) {
+        localQueue.enqueue('SAVE_CHECKING_SESSION', sanitizedSession, uid);
+        return { session: sanitizedSession };
+      }
+      handleFirestoreError(error, OperationType.CREATE, `checkingSessions/${sessionId}`);
     }
   },
 
@@ -977,61 +1438,26 @@ export const firebaseSync = {
     const uid = getValidUserId(userId);
     const cacheKey = `dashboard_${uid}`;
 
-    if (uid === 'synthetic-demo-teacher') {
-      const classesData = await this.getClasses(uid);
-      const studentsData = await this.getStudents(undefined, uid);
-      const sessionsData = await this.getCheckingSessions(undefined, uid);
-      const classes = classesData.classes;
-      const students = studentsData.students;
-      const sessions = sessionsData.sessions;
-      return {
-        classesCount: classes.length,
-        totalClasses: classes.length,
-        studentsCount: students.length,
-        totalStudents: students.length,
-        pendingChecksCount: 2,
-        pendingChecks: 2,
-        recentCheckingPercentage: 82,
-        checkingPercentage: 82,
-        recentActivity: sessions.slice(0, 5),
-      };
-    }
-
-    try {
-      if (!navigator.onLine) {
-        const cached = localQueue.getCachedEntity<DashboardStats>(cacheKey, uid);
-        if (cached) return cached;
-      }
-
-      const [classesSnap, studentsSnap, sessionsSnap] = await Promise.all([
-        getDocs(query(collection(db, 'classes'), where('userId', '==', uid))),
-        getDocs(query(collection(db, 'students'), where('userId', '==', uid))),
-        getDocs(query(collection(db, 'checkingSessions'), where('userId', '==', uid))),
-      ]);
-
-      const classes = classesSnap.docs.map((d) => d.data() as ClassItem);
-      const students = studentsSnap.docs.map((d) => d.data() as Student);
-      const sessions = sessionsSnap.docs.map((d) => d.data() as CheckingSession);
-
-      // Sort newest sessions
-      sessions.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-      // Pending checks: students who have not been checked or whose last status is NOT COMPLETE
+    const computeDashboard = (
+      classes: ClassItem[],
+      students: Student[],
+      sessions: CheckingSession[]
+    ): DashboardStats => {
+      const sortedSessions = sortSessionsDesc(sessions);
       const pendingChecks = students.filter(
         (s) => !s.lastCheckingStatus || s.lastCheckingStatus !== 'COMPLETE'
       ).length;
 
-      // Calculate overall completion percentage
       let totalComplete = 0;
       let totalAssessed = 0;
-      sessions.slice(0, 10).forEach((s) => {
+      sortedSessions.slice(0, 10).forEach((s) => {
         totalComplete += s.completeCount || 0;
         totalAssessed += s.totalStudents || 0;
       });
       const checkingPercentage =
-        totalAssessed > 0 ? Math.round((totalComplete / totalAssessed) * 100) : (classes.length > 0 ? 78 : 0);
+        totalAssessed > 0 ? Math.round((totalComplete / totalAssessed) * 100) : 0;
 
-      const result: DashboardStats = {
+      return {
         totalClasses: classes.length,
         classesCount: classes.length,
         totalStudents: students.length,
@@ -1040,165 +1466,87 @@ export const firebaseSync = {
         pendingChecksCount: pendingChecks,
         checkingPercentage,
         recentCheckingPercentage: checkingPercentage,
-        recentActivity: sessions.slice(0, 5),
+        recentActivity: sortedSessions.slice(0, 5),
       };
+    };
 
-      localQueue.setCachedEntity(cacheKey, result, uid);
-      return result;
-    } catch (error) {
-      const cached = localQueue.getCachedEntity<DashboardStats>(cacheKey, uid);
-      if (cached) return cached;
-      handleFirestoreError(error, OperationType.GET, 'dashboard');
-    }
-  },
-
-  async getReports(userId?: string): Promise<ReportSummary> {
-    const uid = getValidUserId(userId);
-    const cacheKey = `reports_${uid}`;
-
-    if (uid === 'synthetic-demo-teacher') {
-      const classesData = await this.getClasses(uid);
-      const classes = classesData.classes;
-      return {
-        overallCompletionRate: 82,
-        overallRate: 82,
-        overallPercentage: 82,
-        totalChecksCount: 1,
-        topClass: classes[0]?.name || 'Class 9-A',
-        topPerformingClass: classes[0]?.name || 'Class 9-A',
-        needsFollowup: 'None',
-        needsFollowupClass: 'None',
-        totalRecords: 11,
-        statusBreakdown: { complete: 9, incomplete: 1, notSubmitted: 1, absent: 0 },
-        classBreakdown: classes.map((c) => ({
-          id: c.id,
-          name: c.name,
-          subject: c.subject,
-          studentCount: c.studentCount || 6,
-          completionRate: 82,
-          checksCount: 1,
-        })),
-        classPerformance: classes.map((c) => ({
-          className: c.name,
-          percentage: 82,
-          totalChecks: 1,
-        })),
-        attentionStudents: [],
-      };
+    if (isDemoUser(uid)) {
+      this.seedSyntheticDemoDataIfEmpty(uid);
+      return computeDashboard(getDemoClasses(uid), getDemoStudents(uid), getDemoSessions(uid));
     }
 
     try {
-      if (!navigator.onLine) {
-        const cached = localQueue.getCachedEntity<ReportSummary>(cacheKey);
+      if (!isOnline()) {
+        const cached = localQueue.getCachedEntity<DashboardStats>(cacheKey, uid);
         if (cached) return cached;
       }
 
       const [classesSnap, studentsSnap, sessionsSnap] = await Promise.all([
-        getDocs(query(collection(db, 'classes'), where('userId', '==', uid))),
-        getDocs(query(collection(db, 'students'), where('userId', '==', uid))),
-        getDocs(query(collection(db, 'checkingSessions'), where('userId', '==', uid))),
+        getDocs(query(collection(db, 'classes'), where('userId', '==', uid), limit(FIRESTORE_QUERY_LIMIT))),
+        getDocs(query(collection(db, 'students'), where('userId', '==', uid), limit(FIRESTORE_QUERY_LIMIT))),
+        getDocs(query(collection(db, 'checkingSessions'), where('userId', '==', uid), limit(FIRESTORE_QUERY_LIMIT))),
       ]);
 
-      const classes = classesSnap.docs.map((d) => d.data() as ClassItem);
+      const classes = classesSnap.docs.map((d) => normalizeClass(d.data() as ClassItem));
       const students = studentsSnap.docs.map((d) => d.data() as Student);
       const sessions = sessionsSnap.docs.map((d) => d.data() as CheckingSession);
 
-      let complete = 0;
-      let incomplete = 0;
-      let notSubmitted = 0;
-      let absent = 0;
-
-      sessions.forEach((s) => {
-        complete += s.completeCount || 0;
-        incomplete += s.incompleteCount || 0;
-        notSubmitted += s.notSubmittedCount || 0;
-        absent += s.absentCount || 0;
-      });
-
-      const totalRecords = complete + incomplete + notSubmitted + absent;
-      const overallCompletionRate = totalRecords > 0 ? Math.round((complete / totalRecords) * 100) : 0;
-
-      // Class-by-class metrics
-      const classPerformances = classes.map((c) => {
-        const classSessions = sessions.filter((s) => s.classId === c.id);
-        const classStudents = students.filter((s) => s.classId === c.id);
-        let classComplete = 0;
-        let classTotal = 0;
-        classSessions.forEach((s) => {
-          classComplete += s.completeCount || 0;
-          classTotal += s.totalStudents || 0;
-        });
-        const rate = classTotal > 0 ? Math.round((classComplete / classTotal) * 100) : c.completionRate || 0;
-
-        return {
-          id: c.id,
-          name: c.name,
-          subject: c.subject,
-          studentCount: classStudents.length || c.studentCount || 0,
-          completionRate: rate,
-          checksCount: classSessions.length,
-        };
-      });
-
-      // Top performing and needs followup
-      const sorted = [...classPerformances].sort((a, b) => b.completionRate - a.completionRate);
-      const topClass = sorted.length > 0 ? sorted[0].name : 'None';
-      const needsFollowupClass = sorted.length > 0 ? sorted[sorted.length - 1].name : 'None';
-
-      // Attention Students: students whose last status is INCOMPLETE or NOT_SUBMITTED
-      const classMap = new Map<string, string>();
-      classes.forEach((c) => classMap.set(c.id, c.name));
-
-      const attentionStudents = students
-        .filter((s) => s.lastCheckingStatus === 'INCOMPLETE' || s.lastCheckingStatus === 'NOT_SUBMITTED')
-        .slice(0, 6)
-        .map((s) => ({
-          id: s.id,
-          name: s.name,
-          rollNumber: s.rollNumber,
-          className: classMap.get(s.classId) || 'Class',
-          status: s.lastCheckingStatus || 'INCOMPLETE',
-          reason: s.lastCheckingStatus === 'INCOMPLETE' ? 'Incomplete Notebook' : 'Not Submitted',
-        }));
-
-      const classPerformance = classPerformances.map((c) => ({
-        className: c.name,
-        percentage: c.completionRate,
-        totalChecks: c.checksCount,
-      }));
-
-      const result: ReportSummary = {
-        overallCompletionRate,
-        overallRate: overallCompletionRate,
-        overallPercentage: overallCompletionRate,
-        totalChecksCount: sessions.length,
-        topClass,
-        topPerformingClass: topClass,
-        needsFollowup: needsFollowupClass,
-        needsFollowupClass,
-        totalRecords,
-        statusBreakdown: {
-          complete,
-          incomplete,
-          notSubmitted,
-          absent,
-        },
-        classBreakdown: classPerformances,
-        classPerformance,
-        attentionStudents,
-      };
-
-      localQueue.setCachedEntity(cacheKey, result);
+      const result = computeDashboard(classes, students, sessions);
+      localQueue.setCachedEntity(cacheKey, result, uid);
       return result;
     } catch (error) {
-      const cached = localQueue.getCachedEntity<ReportSummary>(cacheKey);
-      if (cached) return cached;
+      if (isTransientOfflineError(error)) {
+        const cached = localQueue.getCachedEntity<DashboardStats>(cacheKey, uid);
+        if (cached) return cached;
+      }
+      handleFirestoreError(error, OperationType.GET, 'dashboard');
+    }
+  },
+
+  async getReports(userId?: string, range: ReportRange = 'month'): Promise<ReportSummary> {
+    const uid = getValidUserId(userId);
+    const cacheKey = `reports_${uid}_${range}`;
+
+    if (isDemoUser(uid)) {
+      this.seedSyntheticDemoDataIfEmpty(uid);
+      return buildReportSummary(
+        getDemoClasses(uid),
+        getDemoStudents(uid),
+        getDemoSessions(uid),
+        range
+      );
+    }
+
+    try {
+      if (!isOnline()) {
+        const cached = localQueue.getCachedEntity<ReportSummary>(cacheKey, uid);
+        if (cached) return cached;
+      }
+
+      const [classesSnap, studentsSnap, sessionsSnap] = await Promise.all([
+        getDocs(query(collection(db, 'classes'), where('userId', '==', uid), limit(FIRESTORE_QUERY_LIMIT))),
+        getDocs(query(collection(db, 'students'), where('userId', '==', uid), limit(FIRESTORE_QUERY_LIMIT))),
+        getDocs(query(collection(db, 'checkingSessions'), where('userId', '==', uid), limit(FIRESTORE_QUERY_LIMIT))),
+      ]);
+
+      const classes = classesSnap.docs.map((d) => normalizeClass(d.data() as ClassItem));
+      const students = studentsSnap.docs.map((d) => d.data() as Student);
+      const sessions = sessionsSnap.docs.map((d) => d.data() as CheckingSession);
+
+      const result = buildReportSummary(classes, students, sessions, range);
+      localQueue.setCachedEntity(cacheKey, result, uid);
+      return result;
+    } catch (error) {
+      if (isTransientOfflineError(error)) {
+        const cached = localQueue.getCachedEntity<ReportSummary>(cacheKey, uid);
+        if (cached) return cached;
+      }
       handleFirestoreError(error, OperationType.GET, 'reports');
     }
   },
 
   // -------------------------------------------------------------
-  // SMART REGISTER OCR SCANNER (Gemini 3.7 Vision API)
+  // SMART REGISTER OCR SCANNER (Gemini Vision API)
   // -------------------------------------------------------------
   async scanRegisterOCR(imageBase64?: string): Promise<{
     success: boolean;
@@ -1240,7 +1588,7 @@ export const firebaseSync = {
       const students = Array.isArray(data.students) ? data.students : [];
       return {
         success: true,
-        provider: data.provider || 'Gemini 3.7 Flash Vision',
+        provider: data.provider || 'Gemini Vision OCR',
         students,
         detectedStudents: students,
         detectedCount: students.length,
@@ -1282,12 +1630,17 @@ export const firebaseSync = {
   // -------------------------------------------------------------
   // SEED DEFAULT STARTER CLASS FOR NEW TEACHER
   // -------------------------------------------------------------
-  async seedStarterDataForNewTeacher(userId: string, teacherName: string): Promise<void> {
+  async seedStarterDataForNewTeacher(userId: string, _teacherName: string): Promise<void> {
+    if (isDemoUser(userId)) {
+      this.seedSyntheticDemoDataIfEmpty(userId);
+      return;
+    }
+
     try {
       const classesRes = await this.getClasses(userId);
-      if (classesRes.classes.length > 0) return; // already has data
+      if (classesRes.classes.length > 0) return;
 
-      // Create starter class
+      const now = new Date().toISOString();
       const classId = generateSafeId('cls');
       const starterClass: ClassItem = {
         id: classId,
@@ -1298,26 +1651,29 @@ export const firebaseSync = {
         academicYear: getCurrentAcademicYear(),
         description: 'Physical & Chemical Sciences',
         color: '#2563EB',
+        status: 'active',
         studentCount: 5,
         completionRate: 80,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        checkedPercentage: 80,
+        createdAt: now,
+        updatedAt: now,
       };
 
       const classRef = doc(db, 'classes', classId);
-      await setDoc(classRef, starterClass);
+      await setDoc(classRef, sanitizeForFirestore(starterClass));
 
-      // Create starter students
-      const students = [
-        { name: 'Aarav Sharma', rollNumber: '01', notes: 'Consistently completes work on time' },
-        { name: 'Diya Patel', rollNumber: '02', notes: 'Excellent diagram illustration' },
-        { name: 'Ishaan Verma', rollNumber: '03', notes: 'Needs index check' },
-        { name: 'Ananya Gupta', rollNumber: '04', notes: 'Clear handwriting' },
-        { name: 'Rohan Mehra', rollNumber: '05', notes: 'Pending unit 2 corrections' },
+      const starterStudents = [
+        { name: 'Aarav Sharma', rollNumber: '01', notes: 'Consistently completes work on time', status: 'COMPLETE' as CheckingStatus },
+        { name: 'Diya Patel', rollNumber: '02', notes: 'Excellent diagram illustration', status: 'COMPLETE' as CheckingStatus },
+        { name: 'Ishaan Verma', rollNumber: '03', notes: 'Needs index check', status: 'INCOMPLETE' as CheckingStatus },
+        { name: 'Ananya Gupta', rollNumber: '04', notes: 'Clear handwriting', status: 'COMPLETE' as CheckingStatus },
+        { name: 'Rohan Mehra', rollNumber: '05', notes: 'Pending unit 2 corrections', status: 'COMPLETE' as CheckingStatus },
       ];
 
       const batch = writeBatch(db);
-      students.forEach((s) => {
+      const records: Array<{ studentId: string; studentName: string; rollNumber: string; status: CheckingStatus; remarks: string }> = [];
+
+      starterStudents.forEach((s) => {
         const studentId = generateSafeId('std');
         const studentRef = doc(db, 'students', studentId);
         batch.set(studentRef, {
@@ -1327,14 +1683,20 @@ export const firebaseSync = {
           name: s.name,
           rollNumber: s.rollNumber,
           notes: s.notes,
-          lastCheckingStatus: 'COMPLETE',
-          lastCheckedDate: new Date().toISOString(),
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+          lastCheckingStatus: s.status,
+          lastCheckedDate: now,
+          createdAt: now,
+          updatedAt: now,
+        });
+        records.push({
+          studentId,
+          studentName: s.name,
+          rollNumber: s.rollNumber,
+          status: s.status,
+          remarks: s.notes,
         });
       });
 
-      // Create a sample checking session
       const sessionId = generateSafeId('sess');
       const sessRef = doc(db, 'checkingSessions', sessionId);
       batch.set(sessRef, {
@@ -1343,7 +1705,7 @@ export const firebaseSync = {
         classId,
         className: 'Class 9-A',
         subject: 'Science',
-        date: new Date().toISOString(),
+        date: now,
         title: 'Chapter 1: Force & Motion',
         totalStudents: 5,
         completeCount: 4,
@@ -1351,15 +1713,9 @@ export const firebaseSync = {
         notSubmittedCount: 0,
         absentCount: 0,
         percentage: 80,
-        records: [
-          { studentName: 'Aarav Sharma', rollNumber: '01', status: 'COMPLETE', remarks: 'Good work' },
-          { studentName: 'Diya Patel', rollNumber: '02', status: 'COMPLETE', remarks: 'Neat notes' },
-          { studentName: 'Ishaan Verma', rollNumber: '03', status: 'INCOMPLETE', remarks: 'Ex 1.4 missing' },
-          { studentName: 'Ananya Gupta', rollNumber: '04', status: 'COMPLETE', remarks: 'Well organized' },
-          { studentName: 'Rohan Mehra', rollNumber: '05', status: 'COMPLETE', remarks: 'Checked' },
-        ],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        records,
+        createdAt: now,
+        updatedAt: now,
       });
 
       await batch.commit();
@@ -1368,14 +1724,12 @@ export const firebaseSync = {
     }
   },
 
-  seedSyntheticDemoDataIfEmpty(userId: string = 'synthetic-demo-teacher'): void {
-    const classesKey = `classes_${userId}`;
-    const studentsKey = `students_all_${userId}`;
-    const sessionsKey = `sessions_${userId}`;
+  seedSyntheticDemoDataIfEmpty(userId: string = DEMO_USER_ID): void {
+    const existingClasses = getDemoClasses(userId);
+    if (existingClasses.length > 0) return;
 
-    const existingClasses = localQueue.getCachedEntity<{ classes: ClassItem[] }>(classesKey, userId);
-    if (existingClasses && Array.isArray(existingClasses.classes) && existingClasses.classes.length > 0) return;
-
+    const now = new Date().toISOString();
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const class1Id = 'cls_demo_9a';
     const class2Id = 'cls_demo_10b';
 
@@ -1389,10 +1743,12 @@ export const firebaseSync = {
         academicYear: getCurrentAcademicYear(),
         description: 'Physical & Natural Sciences',
         color: '#2563EB',
+        status: 'active',
         studentCount: 6,
-        completionRate: 83,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        completionRate: 67,
+        checkedPercentage: 67,
+        createdAt: now,
+        updatedAt: now,
       },
       {
         id: class2Id,
@@ -1403,68 +1759,101 @@ export const firebaseSync = {
         academicYear: getCurrentAcademicYear(),
         description: 'Algebra & Geometry',
         color: '#7C3AED',
+        status: 'active',
         studentCount: 5,
-        completionRate: 80,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        completionRate: 60,
+        checkedPercentage: 60,
+        createdAt: yesterday,
+        updatedAt: yesterday,
       },
     ];
 
     const demoStudents: Student[] = [
-      { id: 'std_demo_1', userId, classId: class1Id, name: 'Aarav Sharma', rollNumber: '01', notes: 'Consistently completes work', lastCheckingStatus: 'COMPLETE', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-      { id: 'std_demo_2', userId, classId: class1Id, name: 'Riya Patel', rollNumber: '02', notes: 'Neat notebook index', lastCheckingStatus: 'COMPLETE', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-      { id: 'std_demo_3', userId, classId: class1Id, name: 'Vivaan Mehta', rollNumber: '03', notes: 'Formulas missing', lastCheckingStatus: 'INCOMPLETE', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-      { id: 'std_demo_4', userId, classId: class1Id, name: 'Ananya Verma', rollNumber: '04', notes: 'Well organized work', lastCheckingStatus: 'COMPLETE', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-      { id: 'std_demo_5', userId, classId: class1Id, name: 'Rohan Gupta', rollNumber: '05', notes: 'Pending unit corrections', lastCheckingStatus: 'NOT_SUBMITTED', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-      { id: 'std_demo_6', userId, classId: class1Id, name: 'Ishita Sen', rollNumber: '06', notes: 'Good diagrams', lastCheckingStatus: 'COMPLETE', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+      { id: 'std_demo_1', userId, classId: class1Id, name: 'Aarav Sharma', rollNumber: '01', notes: 'Consistently completes work', lastCheckingStatus: 'COMPLETE', lastCheckedDate: now, createdAt: now, updatedAt: now },
+      { id: 'std_demo_2', userId, classId: class1Id, name: 'Riya Patel', rollNumber: '02', notes: 'Neat notebook index', lastCheckingStatus: 'COMPLETE', lastCheckedDate: now, createdAt: now, updatedAt: now },
+      { id: 'std_demo_3', userId, classId: class1Id, name: 'Vivaan Mehta', rollNumber: '03', notes: 'Formulas missing', lastCheckingStatus: 'INCOMPLETE', lastCheckedDate: now, createdAt: now, updatedAt: now },
+      { id: 'std_demo_4', userId, classId: class1Id, name: 'Ananya Verma', rollNumber: '04', notes: 'Well organized work', lastCheckingStatus: 'COMPLETE', lastCheckedDate: now, createdAt: now, updatedAt: now },
+      { id: 'std_demo_5', userId, classId: class1Id, name: 'Rohan Gupta', rollNumber: '05', notes: 'Pending unit corrections', lastCheckingStatus: 'NOT_SUBMITTED', lastCheckedDate: now, createdAt: now, updatedAt: now },
+      { id: 'std_demo_6', userId, classId: class1Id, name: 'Ishita Sen', rollNumber: '06', notes: 'Good diagrams', lastCheckingStatus: 'COMPLETE', lastCheckedDate: now, createdAt: now, updatedAt: now },
 
-      { id: 'std_demo_7', userId, classId: class2Id, name: 'Aditya Nair', rollNumber: '01', notes: 'All sets complete', lastCheckingStatus: 'COMPLETE', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-      { id: 'std_demo_8', userId, classId: class2Id, name: 'Pooja Iyer', rollNumber: '02', notes: 'Neat diagrams', lastCheckingStatus: 'COMPLETE', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-      { id: 'std_demo_9', userId, classId: class2Id, name: 'Kabir Das', rollNumber: '03', notes: 'Ex 5.2 missing', lastCheckingStatus: 'INCOMPLETE', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-      { id: 'std_demo_10', userId, classId: class2Id, name: 'Sneha Kulkarni', rollNumber: '04', notes: 'Checked', lastCheckingStatus: 'COMPLETE', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-      { id: 'std_demo_11', userId, classId: class2Id, name: 'Tanmay Joshi', rollNumber: '05', notes: 'Absent last Friday', lastCheckingStatus: 'ABSENT', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+      { id: 'std_demo_7', userId, classId: class2Id, name: 'Aditya Nair', rollNumber: '01', notes: 'All sets complete', lastCheckingStatus: 'COMPLETE', lastCheckedDate: yesterday, createdAt: yesterday, updatedAt: yesterday },
+      { id: 'std_demo_8', userId, classId: class2Id, name: 'Pooja Iyer', rollNumber: '02', notes: 'Neat diagrams', lastCheckingStatus: 'COMPLETE', lastCheckedDate: yesterday, createdAt: yesterday, updatedAt: yesterday },
+      { id: 'std_demo_9', userId, classId: class2Id, name: 'Kabir Das', rollNumber: '03', notes: 'Ex 5.2 missing', lastCheckingStatus: 'INCOMPLETE', lastCheckedDate: yesterday, createdAt: yesterday, updatedAt: yesterday },
+      { id: 'std_demo_10', userId, classId: class2Id, name: 'Sneha Kulkarni', rollNumber: '04', notes: 'Checked', lastCheckingStatus: 'COMPLETE', lastCheckedDate: yesterday, createdAt: yesterday, updatedAt: yesterday },
+      { id: 'std_demo_11', userId, classId: class2Id, name: 'Tanmay Joshi', rollNumber: '05', notes: 'Absent last Friday', lastCheckingStatus: 'ABSENT', lastCheckedDate: yesterday, createdAt: yesterday, updatedAt: yesterday },
     ];
 
-    const demoSession: CheckingSession = {
-      id: 'sess_demo_1',
-      userId,
-      classId: class1Id,
-      className: 'Class 9-A',
-      subject: 'Science',
-      date: new Date().toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' }),
-      title: 'Class 9-A • Science Checking',
-      totalStudents: 6,
-      completeCount: 4,
-      incompleteCount: 1,
-      notSubmittedCount: 1,
-      absentCount: 0,
-      percentage: 67,
-      records: [
-        { studentName: 'Aarav Sharma', rollNumber: '01', status: 'COMPLETE', remarks: 'Good work' },
-        { studentName: 'Riya Patel', rollNumber: '02', status: 'COMPLETE', remarks: 'Neat notebook' },
-        { studentName: 'Vivaan Mehta', rollNumber: '03', status: 'INCOMPLETE', remarks: 'Formulas missing' },
-        { studentName: 'Ananya Verma', rollNumber: '04', status: 'COMPLETE', remarks: 'Well organized' },
-        { studentName: 'Rohan Gupta', rollNumber: '05', status: 'NOT_SUBMITTED', remarks: 'Pending corrections' },
-        { studentName: 'Ishita Sen', rollNumber: '06', status: 'COMPLETE', remarks: 'Good diagrams' },
-      ],
-      createdAt: new Date().toISOString(),
-    };
+    const demoSessions: CheckingSession[] = [
+      {
+        id: 'sess_demo_1',
+        userId,
+        classId: class1Id,
+        className: 'Class 9-A',
+        subject: 'Science',
+        date: now,
+        title: 'Class 9-A • Science Checking',
+        totalStudents: 6,
+        completeCount: 4,
+        incompleteCount: 1,
+        notSubmittedCount: 1,
+        absentCount: 0,
+        percentage: 67,
+        records: [
+          { studentId: 'std_demo_1', studentName: 'Aarav Sharma', rollNumber: '01', status: 'COMPLETE', remarks: 'Good work' },
+          { studentId: 'std_demo_2', studentName: 'Riya Patel', rollNumber: '02', status: 'COMPLETE', remarks: 'Neat notebook' },
+          { studentId: 'std_demo_3', studentName: 'Vivaan Mehta', rollNumber: '03', status: 'INCOMPLETE', remarks: 'Formulas missing' },
+          { studentId: 'std_demo_4', studentName: 'Ananya Verma', rollNumber: '04', status: 'COMPLETE', remarks: 'Well organized' },
+          { studentId: 'std_demo_5', studentName: 'Rohan Gupta', rollNumber: '05', status: 'NOT_SUBMITTED', remarks: 'Pending corrections' },
+          { studentId: 'std_demo_6', studentName: 'Ishita Sen', rollNumber: '06', status: 'COMPLETE', remarks: 'Good diagrams' },
+        ],
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'sess_demo_2',
+        userId,
+        classId: class2Id,
+        className: 'Class 10-B',
+        subject: 'Mathematics',
+        date: yesterday,
+        title: 'Class 10-B • Algebra Notebook Check',
+        totalStudents: 5,
+        completeCount: 3,
+        incompleteCount: 1,
+        notSubmittedCount: 0,
+        absentCount: 1,
+        percentage: 60,
+        records: [
+          { studentId: 'std_demo_7', studentName: 'Aditya Nair', rollNumber: '01', status: 'COMPLETE', remarks: 'All sets complete' },
+          { studentId: 'std_demo_8', studentName: 'Pooja Iyer', rollNumber: '02', status: 'COMPLETE', remarks: 'Neat diagrams' },
+          { studentId: 'std_demo_9', studentName: 'Kabir Das', rollNumber: '03', status: 'INCOMPLETE', remarks: 'Ex 5.2 missing' },
+          { studentId: 'std_demo_10', studentName: 'Sneha Kulkarni', rollNumber: '04', status: 'COMPLETE', remarks: 'Checked' },
+          { studentId: 'std_demo_11', studentName: 'Tanmay Joshi', rollNumber: '05', status: 'ABSENT', remarks: 'Absent' },
+        ],
+        createdAt: yesterday,
+        updatedAt: yesterday,
+      },
+    ];
 
-    localQueue.setCachedEntity(classesKey, { classes: demoClasses }, userId);
-    localQueue.setCachedEntity(studentsKey, { students: demoStudents }, userId);
-    localQueue.setCachedEntity(`students_${class1Id}_${userId}`, { students: demoStudents.filter((s) => s.classId === class1Id) }, userId);
-    localQueue.setCachedEntity(`students_${class2Id}_${userId}`, { students: demoStudents.filter((s) => s.classId === class2Id) }, userId);
-    localQueue.setCachedEntity(sessionsKey, { sessions: [demoSession] }, userId);
+    setDemoClasses(userId, demoClasses);
+    setDemoStudents(userId, demoStudents);
+    setDemoSessions(userId, demoSessions);
   },
 
   async resetSeedData(userId?: string): Promise<void> {
     const uid = getValidUserId(userId);
+
+    if (isDemoUser(uid)) {
+      localQueue.clearUserCache(uid);
+      this.seedSyntheticDemoDataIfEmpty(uid);
+      return;
+    }
+
     try {
-      // Delete existing user classes, students, and sessions
       const [classesSnap, studentsSnap, sessionsSnap] = await Promise.all([
-        getDocs(query(collection(db, 'classes'), where('userId', '==', uid))),
-        getDocs(query(collection(db, 'students'), where('userId', '==', uid))),
-        getDocs(query(collection(db, 'checkingSessions'), where('userId', '==', uid))),
+        getDocs(query(collection(db, 'classes'), where('userId', '==', uid), limit(FIRESTORE_QUERY_LIMIT))),
+        getDocs(query(collection(db, 'students'), where('userId', '==', uid), limit(FIRESTORE_QUERY_LIMIT))),
+        getDocs(query(collection(db, 'checkingSessions'), where('userId', '==', uid), limit(FIRESTORE_QUERY_LIMIT))),
       ]);
 
       const deleteBatch = writeBatch(db);
@@ -1473,7 +1862,7 @@ export const firebaseSync = {
       sessionsSnap.docs.forEach((d) => deleteBatch.delete(d.ref));
       await deleteBatch.commit();
 
-      // Seed fresh default data
+      localQueue.clearUserCache(uid);
       await this.seedStarterDataForNewTeacher(uid, auth.currentUser?.displayName || 'Teacher');
     } catch (err) {
       console.error('Error resetting seed data:', err);

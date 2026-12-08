@@ -45,8 +45,8 @@ export const ClassesList: React.FC = () => {
     const matchesSearch =
       c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       c.subject.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.section.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesFilter = statusFilter === 'all' || c.status === statusFilter;
+      (c.section || '').toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesFilter = statusFilter === 'all' || (c.status || 'active') === statusFilter;
     return matchesSearch && matchesFilter;
   });
 
@@ -164,7 +164,7 @@ export const ClassesList: React.FC = () => {
                       <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                         {item.name}
                       </h3>
-                      <Badge status={item.status} size="sm" />
+                      <Badge status={item.status || 'active'} size="sm" />
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                       {item.subject} • {item.studentCount ?? 0} Students
@@ -175,7 +175,7 @@ export const ClassesList: React.FC = () => {
                 <div className="flex items-center gap-3">
                   <div className="text-right hidden xs:block">
                     <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                      {item.checkedPercentage ?? 0}%
+                      {item.checkedPercentage ?? item.completionRate ?? 0}%
                     </span>
                     <p className="text-[10px] text-slate-400">checked</p>
                   </div>

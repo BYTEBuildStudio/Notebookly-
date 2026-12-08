@@ -129,18 +129,17 @@ export const QuickCheckingList: React.FC = () => {
         remarks: '',
       }));
 
-      const res = await firebaseSync.createCheckingSession({
-        classId: classItem.id,
-        className: classItem.name,
-        subject: classItem.subject,
-        date: new Date().toLocaleDateString('en-US', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-        }),
-        title: `${classItem.name} • Quick Check`,
-        records: studentRecordsArray,
-      });
+      const res = await firebaseSync.createCheckingSession(
+        {
+          classId: classItem.id,
+          className: classItem.name,
+          subject: classItem.subject,
+          date: new Date().toISOString(),
+          title: `${classItem.name} • Quick Check`,
+          records: studentRecordsArray,
+        },
+        user?.id
+      );
 
       if (user?.id) {
         sessionRecovery.clearDraft(user.id, classItem.id);
@@ -321,17 +320,19 @@ export const QuickCheckingList: React.FC = () => {
           </div>
         )}
 
-        <div className="pt-4">
-          <Button
-            variant="primary"
-            size="lg"
-            onClick={() => setShowFinishConfirm(true)}
-            className="w-full"
-            rightIcon={<Check className="w-4 h-4" />}
-          >
-            Save & Finish Checking
-          </Button>
-        </div>
+        {students.length > 0 && (
+          <div className="pt-4">
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => setShowFinishConfirm(true)}
+              className="w-full"
+              rightIcon={<Check className="w-4 h-4" />}
+            >
+              Save & Finish Checking
+            </Button>
+          </div>
+        )}
       </div>
 
       <ConfirmDialog

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Zap, BarChart2, ShieldCheck, ArrowRight, Sparkles } from 'lucide-react';
 import { Button } from '../components/common/Button';
@@ -8,9 +8,15 @@ import { getFriendlyAuthErrorMessage } from '../utils/authErrors';
 
 export const Welcome: React.FC = () => {
   const navigate = useNavigate();
-  const { signInWithGoogle, enterDemoMode } = useAuth();
+  const { signInWithGoogle, enterDemoMode, isAuthenticated } = useAuth();
   const { showToast } = useToast();
   const [googleLoading, setGoogleLoading] = useState(false);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate('/dashboard', { replace: true });
+    }
+  }, [isAuthenticated, navigate]);
 
   const handleGoogle = async () => {
     setGoogleLoading(true);

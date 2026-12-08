@@ -20,6 +20,8 @@ import { CheckingSession } from '../types';
 import { firebaseSync } from '../services/firebaseSync';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { downloadCsv } from '../utils/csvExport';
+import { formatDisplayDate } from '../utils/dateFormat';
 
 export const CheckingSummary: React.FC = () => {
   const { sessionId } = useParams<{ sessionId: string }>();
@@ -51,26 +53,12 @@ export const CheckingSummary: React.FC = () => {
 
   const handleExportCSV = () => {
     if (!session) return;
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      'Roll Number,Student Name,Status,Remarks\n' +
-      session.records
-        .map(
-          (r) =>
-            `"${r.rollNumber}","${r.studentName}","${r.status}","${r.remarks || ''}"`
-        )
-        .join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute(
-      'download',
-      `Notebookly_${session.className.replace(/\s+/g, '_')}_${session.date}.csv`
+    const displayDate = formatDisplayDate(session.date).replace(/\s+/g, '_');
+    downloadCsv(
+      ['Roll Number', 'Student Name', 'Status', 'Remarks'],
+      session.records.map((r) => [r.rollNumber, r.studentName, r.status, r.remarks || '']),
+      `Notebookly_${session.className.replace(/\s+/g, '_')}_${displayDate}.csv`
     );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
     showToast('CSV export downloaded!', 'success');
   };
 
@@ -102,7 +90,7 @@ export const CheckingSummary: React.FC = () => {
                 Session Completed!
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                {session.className} • {session.subject} • {session.date}
+                {session.className} • {session.subject} • {formatDisplayDate(session.date)}
               </p>
             </div>
 

@@ -53,12 +53,26 @@ export const TopBar: React.FC<TopBarProps> = ({
         ) : isHome ? (
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-300 font-bold text-xs flex items-center justify-center ring-2 ring-blue-500/20">
-              {user?.name ? user.name.split(' ').map((n) => n[0]).join('').substring(0, 2) : 'AS'}
+              {user?.name
+                ? user.name
+                    .split(' ')
+                    .filter(Boolean)
+                    .map((n) => n[0])
+                    .join('')
+                    .substring(0, 2)
+                    .toUpperCase()
+                : 'T'}
             </div>
             <div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Good morning,</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                {new Date().getHours() < 12
+                  ? 'Good morning,'
+                  : new Date().getHours() < 17
+                    ? 'Good afternoon,'
+                    : 'Good evening,'}
+              </p>
               <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-tight">
-                {user?.name || 'Anita Sharma'}
+                {user?.name || 'Teacher'}
               </h2>
             </div>
           </div>

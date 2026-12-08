@@ -29,6 +29,7 @@ import { ClassItem, Student, CheckingSession } from '../types';
 import { firebaseSync } from '../services/firebaseSync';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { formatDisplayDate } from '../utils/dateFormat';
 
 export const ClassDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -75,7 +76,7 @@ export const ClassDetail: React.FC = () => {
     if (!id) return;
     setDeleting(true);
     try {
-      await firebaseSync.deleteClass(id);
+      await firebaseSync.deleteClass(id, user?.id);
       showToast('Class deleted successfully', 'success');
       navigate('/classes');
     } catch (err: any) {
@@ -159,7 +160,7 @@ export const ClassDetail: React.FC = () => {
                     <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-slate-100">
                       {classItem.name}
                     </h2>
-                    <Badge status={classItem.status} size="sm" />
+                    <Badge status={classItem.status || 'active'} size="sm" />
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     {classItem.subject} • {students.length} Students • {classItem.academicYear}
@@ -400,7 +401,7 @@ export const ClassDetail: React.FC = () => {
                             {sess.title || `${sess.className} Checking`}
                           </h4>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            {sess.date} • {sess.completeCount} / {sess.totalStudents} checked
+                            {formatDisplayDate(sess.date)} • {sess.completeCount} / {sess.totalStudents} checked
                           </p>
                         </div>
                       </div>

@@ -28,6 +28,7 @@ import { Badge } from '../components/common/Badge';
 import { firebaseSync } from '../services/firebaseSync';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { downloadCsv } from '../utils/csvExport';
 
 export const Reports: React.FC = () => {
   const { user } = useAuth();
@@ -37,11 +38,11 @@ export const Reports: React.FC = () => {
   const [error, setError] = useState(false);
   const [selectedRange, setSelectedRange] = useState<'week' | 'month' | 'term'>('month');
 
-  const fetchReports = async () => {
+  const fetchReports = async (range: 'week' | 'month' | 'term' = selectedRange) => {
     setLoading(true);
     setError(false);
     try {
-      const res = await firebaseSync.getReports(user?.id);
+      const res = await firebaseSync.getReports(user?.id, range);
       setData(res);
     } catch (err) {
       console.error('Failed to load reports', err);
@@ -53,23 +54,19 @@ export const Reports: React.FC = () => {
 
   useEffect(() => {
     if (!user?.id) return;
-    fetchReports();
-  }, [user?.id]);
+    fetchReports(selectedRange);
+  }, [user?.id, selectedRange]);
 
   const handleExport = () => {
-    if (!data) return;
-    let csv = 'Class,Complete Percentage,Total Checks\n';
-    data.classPerformance.forEach((c: any) => {
-      csv += `"${c.className}",${c.percentage}%,${c.totalChecks}\n`;
-    });
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', 'Notebookly_Performance_Report.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    if (!data || !data.classPerformance?.length) {
+      showToast('No report data available to export yet.', 'info');
+      return;
+    }
+    downloadCsv(
+      ['Class', 'Complete Percentage', 'Total Checks'],
+      data.classPerformance.map((c: any) => [c.className, `${c.percentage}%`, c.totalChecks]),
+      `Notebookly_Performance_Report_${selectedRange}.csv`
+    );
     showToast('Analytics report exported!', 'success');
   };
 
@@ -170,42 +167,48 @@ export const Reports: React.FC = () => {
               </div>
 
               <div className="h-64 sm:h-72 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={data.classPerformance || []}
-                    margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.2} />
-                    <XAxis
-                      dataKey="className"
-                      tick={{ fontSize: 11, fill: '#64748b' }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      tick={{ fontSize: 11, fill: '#64748b' }}
-                      axisLine={false}
-                      tickLine={false}
-                      domain={[0, 100]}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#0f172a',
-                        border: 'none',
-                        borderRadius: '12px',
-                        color: '#f8fafc',
-                        fontSize: '12px',
-                      }}
-                      formatter={(val: any) => [`${val}%`, 'Completion']}
-                    />
-                    <Bar
-                      dataKey="percentage"
-                      fill="#2563eb"
-                      radius={[6, 6, 0, 0]}
-                      maxBarSize={48}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
+                {data.classPerformance && data.classPerformance.length > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={data.classPerformance}
+                      margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.2} />
+                      <XAxis
+                        dataKey="className"
+                        tick={{ fontSize: 11, fill: '#64748b' }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        tick={{ fontSize: 11, fill: '#64748b' }}
+                        axisLine={false}
+                        tickLine={false}
+                        domain={[0, 100]}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0f172a',
+                          border: 'none',
+                          borderRadius: '12px',
+                          color: '#f8fafc',
+                          fontSize: '12px',
+                        }}
+                        formatter={(val: any) => [`${val}%`, 'Completion']}
+                      />
+                      <Bar
+                        dataKey="percentage"
+                        fill="#2563eb"
+                        radius={[6, 6, 0, 0]}
+                        maxBarSize={48}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <div className="h-full flex items-center justify-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
+                    No class checking data found for this {selectedRange}.
+                  </div>
+                )}
               </div>
             </Card>
 

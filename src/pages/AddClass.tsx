@@ -5,16 +5,20 @@ import { Card } from '../components/common/Card';
 import { Input } from '../components/common/Input';
 import { Button } from '../components/common/Button';
 import { useToast } from '../contexts/ToastContext';
+import { useAuth } from '../contexts/AuthContext';
 import { firebaseSync } from '../services/firebaseSync';
+import { getCurrentAcademicYear, getAcademicYearOptions } from '../utils/academicYear';
 
 export const AddClass: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { showToast } = useToast();
+  const academicYearOptions = getAcademicYearOptions();
 
   const [name, setName] = useState('');
   const [section, setSection] = useState('A');
   const [subject, setSubject] = useState('');
-  const [academicYear, setAcademicYear] = useState('2025 - 2026');
+  const [academicYear, setAcademicYear] = useState(getCurrentAcademicYear());
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -35,13 +39,16 @@ export const AddClass: React.FC = () => {
     setLoading(true);
     try {
       const fullClassName = section.trim() ? `${name.trim()}-${section.trim().toUpperCase()}` : name.trim();
-      const res = await firebaseSync.createClass({
-        name: fullClassName,
-        section: section.trim().toUpperCase(),
-        subject: subject.trim(),
-        academicYear: academicYear.trim(),
-        description: description.trim(),
-      });
+      const res = await firebaseSync.createClass(
+        {
+          name: fullClassName,
+          section: section.trim().toUpperCase(),
+          subject: subject.trim(),
+          academicYear: academicYear.trim(),
+          description: description.trim(),
+        },
+        user?.id
+      );
 
       showToast(`Class "${res.classItem.name}" created successfully!`, 'success');
       navigate(`/classes/${res.classItem.id}`);
@@ -102,9 +109,11 @@ export const AddClass: React.FC = () => {
                 onChange={(e) => setAcademicYear(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-sm px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
               >
-                <option value="2025 - 2026">2025 - 2026</option>
-                <option value="2024 - 2025">2024 - 2025</option>
-                <option value="2026 - 2027">2026 - 2027</option>
+                {academicYearOptions.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
               </select>
             </div>
 

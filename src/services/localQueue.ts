@@ -340,9 +340,17 @@ class LocalQueueManager {
     try {
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const key = localStorage.key(i);
-        if (key && key.startsWith(CACHE_PREFIX) && !key.startsWith(`${CACHE_PREFIX}user_`)) {
-          // If key is an old unscoped cache entry, remove it
-          localStorage.removeItem(key);
+        if (key && key.startsWith(CACHE_PREFIX)) {
+          try {
+            const raw = localStorage.getItem(key);
+            const parsed = raw ? JSON.parse(raw) : null;
+            if (!parsed || !parsed.userId) {
+              localStorage.removeItem(key);
+            }
+          } catch {
+            // Corrupt cache entry: remove it
+            localStorage.removeItem(key);
+          }
         }
       }
     } catch (e) {

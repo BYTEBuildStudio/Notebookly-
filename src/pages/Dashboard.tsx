@@ -22,6 +22,7 @@ import { ErrorState } from '../components/common/ErrorState';
 import { DashboardStats } from '../types';
 import { firebaseSync } from '../services/firebaseSync';
 import { useAuth } from '../contexts/AuthContext';
+import { formatRelativeDate } from '../utils/dateFormat';
 
 export const Dashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -271,7 +272,7 @@ export const Dashboard: React.FC = () => {
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500">
-                          {idx === 0 ? 'Today' : idx === 1 ? 'Yesterday' : `${idx + 1} days ago`}
+                          {formatRelativeDate(activity.createdAt || activity.date)}
                         </span>
                         <ChevronRight className="w-4 h-4 text-slate-400" />
                       </div>

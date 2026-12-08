@@ -23,6 +23,8 @@ import { CheckingSession, ClassItem } from '../types';
 import { firebaseSync } from '../services/firebaseSync';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { downloadCsv } from '../utils/csvExport';
+import { formatDisplayDate } from '../utils/dateFormat';
 
 export const History: React.FC = () => {
   const navigate = useNavigate();
@@ -68,30 +70,40 @@ export const History: React.FC = () => {
   useEffect(() => {
     if (!user?.id) return;
     fetchData();
-  }, [selectedClassId, user?.id]);
+  }, [selectedClassId, user?.id, highlightSessionId]);
 
   const filteredSessions = sessions.filter((s) => {
+    const queryLower = searchQuery.toLowerCase();
+    const displayDate = formatDisplayDate(s.date).toLowerCase();
     const matchesSearch =
-      s.className.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.subject.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.date.toLowerCase().includes(searchQuery.toLowerCase());
+      s.className.toLowerCase().includes(queryLower) ||
+      s.subject.toLowerCase().includes(queryLower) ||
+      s.date.toLowerCase().includes(queryLower) ||
+      displayDate.includes(queryLower);
     return matchesSearch;
   });
 
   const handleExportAll = () => {
-    if (sessions.length === 0) return;
-    let csv = 'Session ID,Class Name,Subject,Date,Total Students,Complete,Incomplete,Not Submitted,Absent,Percentage\n';
-    sessions.forEach((s) => {
-      csv += `"${s.id}","${s.className}","${s.subject}","${s.date}",${s.totalStudents},${s.completeCount},${s.incompleteCount},${s.notSubmittedCount},${s.absentCount},"${s.percentage}%"\n`;
-    });
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', 'Notebookly_Checking_History.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    if (sessions.length === 0) {
+      showToast('No checking history available to export yet.', 'info');
+      return;
+    }
+    downloadCsv(
+      ['Session ID', 'Class Name', 'Subject', 'Date', 'Total Students', 'Complete', 'Incomplete', 'Not Submitted', 'Absent', 'Percentage'],
+      sessions.map((s) => [
+        s.id,
+        s.className,
+        s.subject,
+        formatDisplayDate(s.date),
+        s.totalStudents,
+        s.completeCount,
+        s.incompleteCount,
+        s.notSubmittedCount,
+        s.absentCount,
+        `${s.percentage}%`,
+      ]),
+      'Notebookly_Checking_History.csv'
+    );
     showToast('Checking history exported!', 'success');
   };
 
@@ -190,7 +202,7 @@ export const History: React.FC = () => {
                     </h4>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
                       <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                      <span>{session.date}</span>
+                      <span>{formatDisplayDate(session.date)}</span>
                       <span>•</span>
                       <span>
                         {session.completeCount} / {session.totalStudents} checked
@@ -222,7 +234,7 @@ export const History: React.FC = () => {
           isOpen={Boolean(selectedSession)}
           onClose={() => setSelectedSession(null)}
           title={`${selectedSession.className} • ${selectedSession.subject}`}
-          description={`Checked on ${selectedSession.date} • ${selectedSession.percentage}% Completion`}
+          description={`Checked on ${formatDisplayDate(selectedSession.date)} • ${selectedSession.percentage}% Completion`}
           maxWidth="lg"
         >
           <div className="space-y-4 pt-1">

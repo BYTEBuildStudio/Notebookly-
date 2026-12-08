@@ -1,15 +1,11 @@
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
-import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI, Type } from '@google/genai';
 import { checkRateLimit, validateImagePayload } from './src/utils/scannerValidator';
 
 dotenv.config();
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = 3000;
@@ -59,7 +55,7 @@ app.get('/api/health', (_req, res) => {
 });
 
 // ----------------------------------------------------
-// SMART REGISTER OCR SCANNER (Gemini 3.7 Flash Vision)
+// SMART REGISTER OCR SCANNER (Gemini Vision)
 // ----------------------------------------------------
 app.post('/api/scanner/ocr', async (req, res) => {
   try {
@@ -88,6 +84,13 @@ app.post('/api/scanner/ocr', async (req, res) => {
       });
     }
 
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(503).json({
+        success: false,
+        error: 'OCR Vision service is not configured on this server (missing GEMINI_API_KEY).',
+      });
+    }
+
     const ai = getGeminiClient();
 
     const prompt = `
@@ -101,21 +104,18 @@ Carefully extract all student roll numbers and names.
 `;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.7-flash',
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              inlineData: {
-                mimeType: validation.mimeType,
-                data: validation.base64Data,
-              },
+      model: 'gemini-4-hydrogen',
+      contents: {
+        parts: [
+          {
+            inlineData: {
+              mimeType: validation.mimeType,
+              data: validation.base64Data,
             },
-            { text: prompt },
-          ],
-        },
-      ],
+          },
+          { text: prompt },
+        ],
+      },
       config: {
         responseMimeType: 'application/json',
         responseSchema: {
@@ -161,13 +161,35 @@ Carefully extract all student roll numbers and names.
 
     return res.json({
       success: true,
-      provider: 'Gemini 3.7 Flash Vision',
+      provider: 'Gemini Vision OCR',
       students,
       detectedStudents: students,
       detectedCount: students.length,
     });
   } catch (err: any) {
-    console.error('OCR Extraction error caught on server:', err?.message || err);
+    const status = Number(err?.status || err?.code || 0);
+    const msg = String(err?.message || '');
+    console.error('OCR Extraction error caught on server:', status || 'unknown', msg);
+
+    if (status === 403 || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
+      return res.status(502).json({
+        success: false,
+        error: 'Gemini Vision API key is invalid or lacks permission. Please verify your API key in Settings > Secrets.',
+      });
+    }
+    if (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
+      return res.status(429).json({
+        success: false,
+        error: 'Vision AI quota temporarily exceeded. Please wait a moment and try again.',
+      });
+    }
+    if (status === 404 || msg.includes('NOT_FOUND')) {
+      return res.status(502).json({
+        success: false,
+        error: 'Configured Vision AI model is unavailable on the upstream API.',
+      });
+    }
+
     return res.status(500).json({
       success: false,
       error: 'Failed to process document with Vision AI. Please ensure the register image is clearly legible and try again.',
@@ -179,8 +201,10 @@ Carefully extract all student roll numbers and names.
 // FRONTEND SERVING (Vite dev middleware vs Production dist)
 // ----------------------------------------------------
 async function startServer() {
-  if (process.env.NODE_ENV === 'production' || fs.existsSync(path.join(__dirname, 'dist', 'index.html'))) {
-    const distPath = path.join(__dirname, 'dist');
+  const isProd = process.env.NODE_ENV === 'production';
+  const distPath = path.join(process.cwd(), 'dist');
+
+  if (isProd && fs.existsSync(path.join(distPath, 'index.html'))) {
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));

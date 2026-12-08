@@ -16,11 +16,15 @@ describe('Scanner Validator', () => {
     expect(result.error).toContain('too large');
   });
 
-  it('rejects unsupported MIME types such as executables or pdfs', () => {
+  it('rejects unsupported MIME types such as executables, pdfs, or svgs', () => {
     const pdfPayload = 'data:application/pdf;base64,' + 'A'.repeat(100);
     const exePayload = 'data:application/x-msdownload;base64,' + 'A'.repeat(100);
+    const svgBase64Payload = 'data:image/svg+xml;base64,' + 'A'.repeat(100);
+    const svgUtf8Payload = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"></svg>';
     expect(validateImagePayload(pdfPayload).valid).toBe(false);
     expect(validateImagePayload(exePayload).valid).toBe(false);
+    expect(validateImagePayload(svgBase64Payload).valid).toBe(false);
+    expect(validateImagePayload(svgUtf8Payload).valid).toBe(false);
   });
 
   it('accepts valid JPEG, PNG, and WebP base64 images', () => {

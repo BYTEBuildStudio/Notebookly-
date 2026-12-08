@@ -26,6 +26,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { sessionRecovery } from '../services/sessionRecovery';
 import { haptics } from '../services/haptics';
+import { getCheckingPreferences } from '../utils/preferences';
 
 export const ActiveCheckingSession: React.FC = () => {
   const { classId } = useParams<{ classId: string }>();
@@ -130,6 +131,16 @@ export const ActiveCheckingSession: React.FC = () => {
         status,
       },
     }));
+
+    if (getCheckingPreferences().autoAdvance) {
+      setTimeout(() => {
+        setCurrentIndex((idx) => {
+          if (idx < students.length - 1) return idx + 1;
+          setShowFinishConfirm(true);
+          return idx;
+        });
+      }, 220);
+    }
   };
 
   const setStudentRemarks = (remarks: string) => {
@@ -186,18 +197,17 @@ export const ActiveCheckingSession: React.FC = () => {
         remarks: records[s.id]?.remarks || '',
       }));
 
-      const res = await firebaseSync.createCheckingSession({
-        classId: classItem.id,
-        className: classItem.name,
-        subject: classItem.subject,
-        date: new Date().toLocaleDateString('en-US', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-        }),
-        title: `${classItem.name} • ${classItem.subject} Checking`,
-        records: studentRecordsArray,
-      });
+      const res = await firebaseSync.createCheckingSession(
+        {
+          classId: classItem.id,
+          className: classItem.name,
+          subject: classItem.subject,
+          date: new Date().toISOString(),
+          title: `${classItem.name} • ${classItem.subject} Checking`,
+          records: studentRecordsArray,
+        },
+        user?.id
+      );
 
       // Clear the saved draft since session is successfully committed
       if (user?.id) {
@@ -237,6 +247,7 @@ export const ActiveCheckingSession: React.FC = () => {
             <Button
               size="sm"
               variant="success"
+              disabled={students.length === 0}
               onClick={() => setShowFinishConfirm(true)}
               leftIcon={<Check className="w-4 h-4" />}
             >

@@ -3,7 +3,7 @@
  */
 
 const MAX_PAYLOAD_LENGTH = 14 * 1024 * 1024; // ~10MB raw binary image in Base64
-const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml']);
+const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 interface RateLimitRecord {
   count: number;
@@ -47,6 +47,13 @@ export function validateImagePayload(imageBase64: unknown): {
     return {
       valid: false,
       error: 'Image file size is too large (max 10MB). Please compress or take a closer photo.',
+    };
+  }
+
+  if (imageBase64.startsWith('data:') && !/^data:[^;]+;base64,/.test(imageBase64)) {
+    return {
+      valid: false,
+      error: 'Image data must be base64-encoded JPEG, PNG, or WebP.',
     };
   }
 

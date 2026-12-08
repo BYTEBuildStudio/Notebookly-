@@ -23,6 +23,7 @@ import { Student, ClassItem } from '../types';
 import { firebaseSync } from '../services/firebaseSync';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { formatDisplayDate } from '../utils/dateFormat';
 
 export const StudentProfile: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -65,7 +66,7 @@ export const StudentProfile: React.FC = () => {
     if (!id) return;
     setDeleting(true);
     try {
-      await firebaseSync.deleteStudent(id);
+      await firebaseSync.deleteStudent(id, user?.id);
       showToast('Student deleted successfully', 'success');
       navigate('/students', { replace: true });
     } catch (err: any) {
@@ -181,7 +182,7 @@ export const StudentProfile: React.FC = () => {
                         <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">
                           {h.title || `${h.subject} Checking`}
                         </h4>
-                        <p className="text-[11px] text-slate-400 mt-0.5">{h.date}</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{formatDisplayDate(h.date)}</p>
                       </div>
                       <Badge status={h.status} size="sm" />
                     </Card>

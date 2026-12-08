@@ -20,24 +20,27 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   useEffect(() => {
     const root = document.documentElement;
-    let effectiveTheme: 'light' | 'dark' = 'light';
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+    const applyTheme = () => {
+      const effectiveTheme: 'light' | 'dark' =
+        theme === 'system' ? (mediaQuery.matches ? 'dark' : 'light') : theme;
+
+      setResolvedTheme(effectiveTheme);
+      if (effectiveTheme === 'dark') {
+        root.classList.add('dark');
+      } else {
+        root.classList.remove('dark');
+      }
+    };
+
+    applyTheme();
+    localStorage.setItem('notebookly_theme', theme);
 
     if (theme === 'system') {
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      effectiveTheme = prefersDark ? 'dark' : 'light';
-    } else {
-      effectiveTheme = theme;
+      mediaQuery.addEventListener('change', applyTheme);
+      return () => mediaQuery.removeEventListener('change', applyTheme);
     }
-
-    setResolvedTheme(effectiveTheme);
-
-    if (effectiveTheme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-
-    localStorage.setItem('notebookly_theme', theme);
   }, [theme]);
 
   const setTheme = (newTheme: Theme) => {

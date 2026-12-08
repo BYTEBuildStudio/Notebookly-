@@ -131,21 +131,29 @@ export const Sidebar: React.FC = () => {
           className="flex items-center gap-3 p-2 rounded-xl hover:bg-white dark:hover:bg-slate-800/80 transition-colors cursor-pointer"
         >
           <div className="w-9 h-9 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-300 font-bold text-xs flex items-center justify-center ring-2 ring-blue-500/20">
-            {user?.name ? user.name.split(' ').map((n) => n[0]).join('').substring(0, 2) : 'AS'}
+            {user?.name
+              ? user.name
+                  .split(' ')
+                  .filter(Boolean)
+                  .map((n) => n[0])
+                  .join('')
+                  .substring(0, 2)
+                  .toUpperCase()
+              : 'T'}
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-              {user?.name || 'Anita Sharma'}
+              {user?.name || 'Teacher'}
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              {user?.email || 'anita.sharma@school.com'}
+              {user?.email || ''}
             </p>
           </div>
           <button
-            onClick={(e) => {
+            onClick={async (e) => {
               e.stopPropagation();
-              signOut();
-              navigate('/welcome');
+              await signOut();
+              navigate('/welcome', { replace: true });
             }}
             className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
             title="Sign Out"
