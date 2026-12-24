@@ -221,14 +221,24 @@ export const Settings: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-xs flex items-center justify-between">
-              <div className="space-y-0.5">
-                <p className="font-bold text-slate-900 dark:text-slate-100">Production Domain</p>
-                <p className="text-[11px] font-mono text-blue-600 dark:text-blue-400">{APP_DOMAIN}</p>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-xs space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="space-y-0.5 min-w-0">
+                  <p className="font-bold text-slate-900 dark:text-slate-100">Current Host</p>
+                  <p className="text-[11px] font-mono text-blue-600 dark:text-blue-400 truncate">
+                    {typeof window !== 'undefined' ? window.location.hostname : APP_DOMAIN}
+                  </p>
+                </div>
+                <div className="text-right space-y-0.5 min-w-0">
+                  <p className="text-[10px] font-semibold text-slate-400">Configured Domain</p>
+                  <p className="text-[11px] font-mono text-slate-600 dark:text-slate-300 truncate">
+                    {APP_DOMAIN}
+                  </p>
+                </div>
               </div>
-              <span className="text-[10px] px-2 py-0.5 rounded-md font-semibold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                Active
-              </span>
+              <div className="pt-1.5 border-t border-slate-200/70 dark:border-slate-700/70 text-[10px] text-slate-500 dark:text-slate-400">
+                Auth Domain: <span className="font-mono">{firebaseConfig.authDomain}</span>
+              </div>
             </div>
           </div>
         </Card>

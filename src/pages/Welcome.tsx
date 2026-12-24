@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Zap, BarChart2, ShieldCheck, ArrowRight, Sparkles } from 'lucide-react';
+import { Zap, BarChart2, ShieldCheck, ArrowRight, Sparkles, AlertCircle } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -8,9 +8,10 @@ import { getFriendlyAuthErrorMessage } from '../utils/authErrors';
 
 export const Welcome: React.FC = () => {
   const navigate = useNavigate();
-  const { signInWithGoogle, enterDemoMode, isAuthenticated } = useAuth();
+  const { signInWithGoogle, enterDemoMode, isAuthenticated, authError, clearAuthError } = useAuth();
   const { showToast } = useToast();
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -18,15 +19,27 @@ export const Welcome: React.FC = () => {
     }
   }, [isAuthenticated, navigate]);
 
+  useEffect(() => {
+    if (authError) {
+      setError(authError);
+    }
+  }, [authError]);
+
   const handleGoogle = async () => {
+    setError('');
+    clearAuthError();
     setGoogleLoading(true);
     try {
-      await signInWithGoogle();
-      showToast('Signed in with Google', 'success');
-      navigate('/dashboard');
+      const mode = await signInWithGoogle();
+      if (mode === 'popup') {
+        showToast('Signed in with Google', 'success');
+        navigate('/dashboard');
+      }
     } catch (err: any) {
       console.warn('Google Sign-in status:', err);
-      showToast(getFriendlyAuthErrorMessage(err), 'error');
+      const friendly = getFriendlyAuthErrorMessage(err);
+      setError(friendly);
+      showToast(friendly, 'error');
     } finally {
       setGoogleLoading(false);
     }
@@ -101,6 +114,12 @@ export const Welcome: React.FC = () => {
 
       {/* Action Buttons */}
       <div className="space-y-3 pb-4">
+        {error && (
+          <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 flex items-start gap-2 text-xs font-semibold text-rose-600 dark:text-rose-400">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="flex-1">{error}</div>
+          </div>
+        )}
         {/* Primary Get Started Button -> routes to LOGIN by default */}
         <Button
           onClick={() => navigate('/sign-in')}

@@ -8,7 +8,7 @@ import { getFriendlyAuthErrorMessage } from '../utils/authErrors';
 
 export const SignIn: React.FC = () => {
   const navigate = useNavigate();
-  const { signIn, signInWithGoogle, enterDemoMode, isAuthenticated } = useAuth();
+  const { signIn, signInWithGoogle, enterDemoMode, isAuthenticated, authError, clearAuthError } = useAuth();
   const { showToast } = useToast();
 
   const [email, setEmail] = useState('');
@@ -24,6 +24,13 @@ export const SignIn: React.FC = () => {
       navigate('/dashboard', { replace: true });
     }
   }, [isAuthenticated, navigate]);
+
+  // Surface any error returned by a Google redirect sign-in attempt
+  useEffect(() => {
+    if (authError) {
+      setError(authError);
+    }
+  }, [authError]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,6 +48,7 @@ export const SignIn: React.FC = () => {
     }
 
     setError('');
+    clearAuthError();
     setLoading(true);
 
     try {
@@ -58,11 +66,14 @@ export const SignIn: React.FC = () => {
 
   const handleGoogle = async () => {
     setError('');
+    clearAuthError();
     setGoogleLoading(true);
     try {
-      await signInWithGoogle();
-      showToast('Signed in with Google', 'success');
-      navigate('/dashboard');
+      const mode = await signInWithGoogle();
+      if (mode === 'popup') {
+        showToast('Signed in with Google', 'success');
+        navigate('/dashboard');
+      }
     } catch (err: any) {
       console.warn('Google Sign-in status:', err);
       const friendly = getFriendlyAuthErrorMessage(err);

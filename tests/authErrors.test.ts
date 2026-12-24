@@ -36,4 +36,22 @@ describe('Auth Error Handler', () => {
     const error = { message: 'Failed to authenticate (auth/user-disabled)' };
     expect(getFriendlyAuthErrorMessage(error)).toBe('This account has been disabled. Please contact your school administrator.');
   });
+
+  it('explains unauthorized-domain with exact Firebase Console path instead of redirecting to Google button', () => {
+    const msg = getFriendlyAuthErrorMessage({ code: 'auth/unauthorized-domain' });
+    expect(msg).toContain('Authorized domains');
+    expect(msg).toContain('Firebase Console');
+    expect(msg).not.toContain('Please click "Continue with Google"');
+  });
+
+  it('explains operation-not-allowed clearly for disabled Email/Password provider', () => {
+    const msg = getFriendlyAuthErrorMessage({ code: 'auth/operation-not-allowed' });
+    expect(msg).toContain('Email/Password sign-in is currently disabled');
+    expect(msg).toContain('Sign-in method');
+  });
+
+  it('maps account-exists-with-different-credential and web-storage-unsupported clearly', () => {
+    expect(getFriendlyAuthErrorMessage({ code: 'auth/account-exists-with-different-credential' })).toContain('different sign-in method');
+    expect(getFriendlyAuthErrorMessage({ code: 'auth/web-storage-unsupported' })).toContain('cookies');
+  });
 });

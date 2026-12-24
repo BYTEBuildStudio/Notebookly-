@@ -17,6 +17,9 @@ import { firebaseSync } from '../services/firebaseSync';
 import { localQueue } from '../services/localQueue';
 import { sessionRecovery } from '../services/sessionRecovery';
 import { getCurrentAcademicYear } from '../utils/academicYear';
+import { getFriendlyAuthErrorMessage } from '../utils/authErrors';
+
+export type GoogleSignInResult = 'popup' | 'redirect';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -26,9 +29,11 @@ interface AuthContextType {
   isDemoMode: boolean;
   firebaseUser: FirebaseUser | null;
   domain: string;
+  authError: string | null;
+  clearAuthError: () => void;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: () => Promise<GoogleSignInResult>;
   signOut: () => Promise<void>;
   enterDemoMode: () => void;
   exitDemoMode: () => void;
@@ -84,6 +89,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const clearAuthError = () => setAuthError(null);
 
   // Prevent concurrent duplicate initialization race conditions between signUp and onAuthStateChanged
   const isInitializingRef = useRef<boolean>(false);
@@ -94,11 +102,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     getRedirectResult(auth)
       .then((result) => {
         if (result?.user) {
-          // Redirect sign-in completed successfully
+          setAuthError(null);
         }
       })
       .catch((err) => {
         console.warn('Redirect sign-in notice:', err?.message || err);
+        setAuthError(getFriendlyAuthErrorMessage(err));
       });
   }, []);
 
@@ -138,8 +147,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               name: fbUser.displayName || 'Teacher',
               email: fbUser.email || 'teacher@school.com',
               avatarUrl: fbUser.photoURL || undefined,
-              school: 'Delhi Public School',
-              schoolName: 'Delhi Public School',
+              school: '',
+              schoolName: '',
               subjects: ['Science', 'Mathematics'],
               academicYear: getCurrentAcademicYear(),
               domain: APP_DOMAIN,
@@ -208,8 +217,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         id: userId,
         name: name.trim() || 'Teacher',
         email: email.trim() || cred.user.email || 'teacher@school.com',
-        school: 'Delhi Public School',
-        schoolName: 'Delhi Public School',
+        school: '',
+        schoolName: '',
         subjects: ['Science', 'Mathematics'],
         academicYear: getCurrentAcademicYear(),
         domain: APP_DOMAIN,
@@ -228,23 +237,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = async (): Promise<GoogleSignInResult> => {
     if (user?.isDemoMode) {
       exitDemoMode();
     }
+    setAuthError(null);
 
     try {
       await signInWithPopup(auth, googleProvider);
+      return 'popup';
     } catch (popupErr: any) {
-      const isPopupBlocked =
-        popupErr.code === 'auth/popup-blocked' ||
-        popupErr.code === 'auth/cancelled-popup-request' ||
-        popupErr.code === 'auth/operation-not-supported-in-this-environment' ||
-        popupErr.message?.includes('popup');
+      // Only fall back to redirect when popups are genuinely blocked/unsupported.
+      // Never redirect on user cancellation, closed popup, or unauthorized-domain errors.
+      const shouldFallbackToRedirect =
+        popupErr?.code === 'auth/popup-blocked' ||
+        popupErr?.code === 'auth/operation-not-supported-in-this-environment';
 
-      if (isPopupBlocked) {
+      if (shouldFallbackToRedirect) {
         await signInWithRedirect(auth, googleProvider);
-        return;
+        return 'redirect';
       }
       throw popupErr;
     }
@@ -347,6 +358,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isDemoMode: isDemo,
         firebaseUser,
         domain: APP_DOMAIN,
+        authError,
+        clearAuthError,
         signIn,
         signUp,
         signInWithGoogle,

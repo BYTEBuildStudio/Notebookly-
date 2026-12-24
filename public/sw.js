@@ -1,4 +1,4 @@
-const CACHE_NAME = 'notebookly-v4';
+const CACHE_NAME = 'notebookly-v5';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -53,11 +53,13 @@ self.addEventListener('fetch', (event) => {
   // Allow them to hit the network directly to prevent auth and stream desynchronization
   if (
     url.origin !== self.location.origin ||
+    url.pathname.startsWith('/__/auth') ||
     url.hostname.includes('firebase') ||
     url.hostname.includes('firestore.googleapis.com') ||
     url.hostname.includes('identitytoolkit') ||
     url.hostname.includes('securetoken') ||
     url.hostname.includes('googleapis.com') ||
+    url.hostname.includes('accounts.google.com') ||
     url.protocol.startsWith('chrome-extension')
   ) {
     return;

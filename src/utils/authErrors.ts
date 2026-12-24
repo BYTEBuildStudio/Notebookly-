@@ -20,9 +20,18 @@ export function getFriendlyAuthErrorMessage(error: any): string {
       return 'Invalid email or password.';
     case 'auth/operation-not-allowed':
     case 'auth/admin-restricted-operation':
-      return 'Email/Password sign-up is not enabled in Firebase Console. Please click "Continue with Google" or enable Email/Password in your Firebase Console (Authentication > Sign-in method).';
-    case 'auth/unauthorized-domain':
-      return 'This app domain is not authorized in Firebase Auth. Please click "Continue with Google" or add the domain to authorized domains in Firebase Console.';
+      return 'Email/Password sign-in is currently disabled in Firebase Console. Enable Email/Password under Authentication → Sign-in method, or use Google Sign-In once this domain is authorized.';
+    case 'auth/unauthorized-domain': {
+      const host =
+        typeof window !== 'undefined' && window.location?.hostname
+          ? window.location.hostname
+          : 'this domain';
+      return `The domain "${host}" is not authorized for Firebase sign-in. Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains, then try again.`;
+    }
+    case 'auth/account-exists-with-different-credential':
+      return 'An account already exists with this email using a different sign-in method. Please sign in with the original method.';
+    case 'auth/web-storage-unsupported':
+      return 'Your browser is blocking storage or third-party cookies required for sign-in. Please allow cookies/storage and try again.';
     case 'auth/email-already-in-use':
       return 'An account with this email already exists. Please log in instead.';
     case 'auth/weak-password':
@@ -58,4 +67,3 @@ export function getFriendlyAuthErrorMessage(error: any): string {
       return 'Something went wrong. Please check your internet connection or verify your Firebase setup in the Firebase console.';
   }
 }
-

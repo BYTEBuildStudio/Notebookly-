@@ -99,18 +99,22 @@ export const Profile: React.FC = () => {
           <div className="w-20 h-20 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-300 text-2xl font-black flex items-center justify-center ring-4 ring-blue-500/20 shadow-xs mb-3">
             {name
               .split(' ')
+              .filter(Boolean)
               .map((n) => n[0])
               .join('')
-              .substring(0, 2)}
+              .substring(0, 2)
+              .toUpperCase() || 'T'}
           </div>
-          <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">{name}</h2>
+          <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">{name || 'Teacher'}</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{email}</p>
-          <div className="mt-3 flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
-              <School className="w-3.5 h-3.5" />
-              {school}
-            </span>
-          </div>
+          {school.trim() && (
+            <div className="mt-3 flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
+                <School className="w-3.5 h-3.5" />
+                {school}
+              </span>
+            </div>
+          )}
         </Card>
 
         {/* Profile Edit Form */}

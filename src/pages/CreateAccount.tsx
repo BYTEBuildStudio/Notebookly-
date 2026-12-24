@@ -8,7 +8,7 @@ import { getFriendlyAuthErrorMessage } from '../utils/authErrors';
 
 export const CreateAccount: React.FC = () => {
   const navigate = useNavigate();
-  const { signUp, signInWithGoogle, enterDemoMode, isAuthenticated } = useAuth();
+  const { signUp, signInWithGoogle, enterDemoMode, isAuthenticated, authError, clearAuthError } = useAuth();
   const { showToast } = useToast();
 
   const [name, setName] = useState('');
@@ -27,6 +27,12 @@ export const CreateAccount: React.FC = () => {
       navigate('/dashboard', { replace: true });
     }
   }, [isAuthenticated, navigate]);
+
+  useEffect(() => {
+    if (authError) {
+      setError(authError);
+    }
+  }, [authError]);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,6 +65,7 @@ export const CreateAccount: React.FC = () => {
     }
 
     setError('');
+    clearAuthError();
     setLoading(true);
 
     try {
@@ -75,11 +82,14 @@ export const CreateAccount: React.FC = () => {
 
   const handleGoogle = async () => {
     setError('');
+    clearAuthError();
     setGoogleLoading(true);
     try {
-      await signInWithGoogle();
-      showToast('Signed in with Google', 'success');
-      navigate('/dashboard');
+      const mode = await signInWithGoogle();
+      if (mode === 'popup') {
+        showToast('Signed in with Google', 'success');
+        navigate('/dashboard');
+      }
     } catch (err: any) {
       console.warn('Google Sign-in status:', err);
       const friendly = getFriendlyAuthErrorMessage(err);

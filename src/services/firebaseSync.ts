@@ -397,9 +397,12 @@ export const firebaseSync = {
 
   async saveUserProfile(user: Partial<UserProfile> & { id?: string; email?: string; name?: string }) {
     const uid = getValidUserId(user.id);
-    const email = (user.email || auth.currentUser?.email || 'teacher@school.com').trim();
-    const name = (user.name || auth.currentUser?.displayName || 'Teacher').trim() || 'Teacher';
-    const schoolVal = (user.school ?? user.schoolName ?? '').trim();
+    const email = (user.email || auth.currentUser?.email || 'teacher@school.com').trim().slice(0, 160);
+    const name = ((user.name || auth.currentUser?.displayName || 'Teacher').trim() || 'Teacher').slice(0, 120);
+    const schoolVal = (user.school ?? user.schoolName ?? '').trim().slice(0, 160);
+    const avatarUrl = typeof user.avatarUrl === 'string' && user.avatarUrl.trim()
+      ? user.avatarUrl.trim().slice(0, 2000)
+      : undefined;
 
     const dataToSave: Record<string, any> = {
       id: uid,
@@ -407,8 +410,9 @@ export const firebaseSync = {
       email,
       school: schoolVal,
       schoolName: schoolVal,
-      subjects: user.subjects || ['Science', 'Mathematics'],
-      academicYear: user.academicYear || getCurrentAcademicYear(),
+      ...(avatarUrl ? { avatarUrl } : {}),
+      subjects: Array.isArray(user.subjects) ? user.subjects.slice(0, 30) : ['Science', 'Mathematics'],
+      academicYear: (user.academicYear || getCurrentAcademicYear()).slice(0, 30),
       domain: APP_DOMAIN,
       createdAt: user.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
